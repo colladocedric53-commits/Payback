@@ -7,10 +7,33 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
+  plugins: [
+    {
+      name: 'non-module-transform',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          return html.replace(
+            /<script type="module" crossorigin src="([^"]+)"><\/script>/g,
+            '<script defer src="$1"></script>'
+          );
+        },
+      },
+    },
+  ],
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: false,
     minify: 'esbuild',
+    rollupOptions: {
+      output: {
+        format: 'iife',
+        name: 'PaybackGame',
+        inlineDynamicImports: true,
+        entryFileNames: 'assets/[name].js',
+      },
+    },
   },
 });

@@ -7,7 +7,7 @@ export class CityBuilder {
     this.buildings = [];
     this.roads = [];
     this.spawnPoints = {
-      player: new THREE.Vector3(0, 1.5, 0),
+      player: new THREE.Vector3(0, 1.5, 4),
       cars: [],
       airplanes: [],
       npcs: [],
@@ -150,19 +150,13 @@ export class CityBuilder {
     this.buildPerimeter(group);
 
     // Grid Coordinates
-    // Size is 640x640: blocks from -280 to +280 in steps of 80
-    // Let's dedicate the Western/Southern quadrant to the Airport (Runway + Hangars + Control Tower)
     const half = this.citySize / 2;
 
     for (let x = -half + this.blockSize / 2; x < half; x += this.blockSize) {
       for (let z = -half + this.blockSize / 2; z < half; z += this.blockSize) {
-        // Is this block part of the Airport sector? (e.g. x < -120 and z > 40)
+        // Dedicate the South-West sector to Airport
         const isAirport = x <= -120 && z >= 40;
-
-        if (isAirport) {
-          // Handled separately in buildAirport
-          continue;
-        }
+        if (isAirport) continue;
 
         this.buildCityBlock(group, x, z);
       }
@@ -192,6 +186,7 @@ export class CityBuilder {
       const mesh = new THREE.Mesh(geo, borderMat);
       mesh.position.set(px, height / 2, pz);
       parent.add(mesh);
+      mesh.updateMatrixWorld(true);
       this.colliders.push(new THREE.Box3().setFromObject(mesh));
     };
 
@@ -202,7 +197,6 @@ export class CityBuilder {
   }
 
   buildCityBlock(parent, centerX, centerZ) {
-    // A block is (blockSize - roadWidth) = 80 - 16 = 64m wide
     const lotSize = this.blockSize - this.roadWidth; // 64m
     const sidewalkSize = lotSize;
 
@@ -222,29 +216,24 @@ export class CityBuilder {
       new THREE.Vector3(centerX - offset, 0.35, centerZ + offset)
     );
 
-    // Decide building type based on position
-    // Downtown / Central: Skyscrapers
-    // North: Commercial & Shops
-    // East: Industrial & Warehouses
     const distFromCenter = Math.sqrt(centerX * centerX + centerZ * centerZ);
 
     if (distFromCenter < 140) {
-      // Skyscraper Block: 1 or 2 mega towers
+      // Skyscraper Block
       this.buildSkyscraper(parent, centerX, centerZ, lotSize - 8);
     } else if (centerX > 100) {
-      // Industrial Zone: Warehouses and storage
+      // Industrial Zone
       this.buildIndustrialBlock(parent, centerX, centerZ, lotSize - 8);
     } else {
-      // Commercial / Residential: 2-4 mid-rise buildings per block
+      // Commercial / Residential
       this.buildMidRiseBlock(parent, centerX, centerZ, lotSize - 8);
     }
   }
 
   buildSkyscraper(parent, x, z, size) {
-    const height = 45 + Math.random() * 45; // 45 to 90 meters high
+    const height = 45 + Math.random() * 45;
     const towerGeo = new THREE.BoxGeometry(size, height, size);
     
-    // Use window material with scaled texture repeat
     const winMat = this.materials.window.clone();
     winMat.map = this.materials.window.map.clone();
     winMat.map.repeat.set(size / 8, height / 10);
@@ -261,6 +250,7 @@ export class CityBuilder {
     tower.castShadow = true;
     tower.receiveShadow = true;
     parent.add(tower);
+    tower.updateMatrixWorld(true);
 
     // Helipad or rooftop unit
     const roofUnitHeight = 4;
@@ -269,14 +259,13 @@ export class CityBuilder {
     roofMesh.position.set(x, height + roofUnitHeight / 2 + 0.35, z);
     parent.add(roofMesh);
 
-    // Spire / Antenna
+    // Spire
     if (height > 65) {
       const spireGeo = new THREE.CylinderGeometry(0.3, 0.8, 12, 6);
       const spireMesh = new THREE.Mesh(spireGeo, this.materials.lampPole);
       spireMesh.position.set(x, height + roofUnitHeight + 6 + 0.35, z);
       parent.add(spireMesh);
 
-      // Red blinking beacon at top
       const beaconGeo = new THREE.SphereGeometry(0.6, 6, 6);
       const beaconMesh = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff1100 }));
       beaconMesh.position.set(x, height + roofUnitHeight + 12 + 0.35, z);
@@ -288,7 +277,6 @@ export class CityBuilder {
   }
 
   buildMidRiseBlock(parent, x, z, size) {
-    // 2 buildings per lot
     const subSize = (size - 4) / 2;
     const offsets = [
       { dx: -subSize / 2 - 1, dz: -subSize / 2 - 1 },
@@ -307,17 +295,16 @@ export class CityBuilder {
       bMesh.castShadow = true;
       bMesh.receiveShadow = true;
       parent.add(bMesh);
+      bMesh.updateMatrixWorld(true);
 
       this.colliders.push(new THREE.Box3().setFromObject(bMesh));
       this.buildings.push(bMesh);
     });
 
-    // Alleyway spawn point for civilian / car
     this.spawnPoints.cars.push(new THREE.Vector3(x + subSize / 2, 0.5, z - subSize / 2));
   }
 
   buildIndustrialBlock(parent, x, z, size) {
-    // Low, wide warehouse
     const h = 12 + Math.random() * 8;
     const wGeo = new THREE.BoxGeometry(size, h, size * 0.7);
     const wMat = new THREE.MeshLambertMaterial({ color: 0x54626f });
@@ -326,11 +313,11 @@ export class CityBuilder {
     warehouse.castShadow = true;
     warehouse.receiveShadow = true;
     parent.add(warehouse);
+    warehouse.updateMatrixWorld(true);
 
     this.colliders.push(new THREE.Box3().setFromObject(warehouse));
     this.buildings.push(warehouse);
 
-    // Stacks of Shipping Containers
     const containerColors = [0xcc292b, 0x1f5c99, 0xd48817, 0x2e8540];
     for (let i = 0; i < 3; i++) {
       const cGeo = new THREE.BoxGeometry(6, 3, 14);
@@ -338,12 +325,12 @@ export class CityBuilder {
       const cMesh = new THREE.Mesh(cGeo, cMat);
       cMesh.position.set(x - size / 2 + 6 + i * 7, 1.5 + (i === 2 ? 3 : 0), z + size / 2 - 8);
       parent.add(cMesh);
+      cMesh.updateMatrixWorld(true);
       this.colliders.push(new THREE.Box3().setFromObject(cMesh));
     }
   }
 
   buildAirport(parent) {
-    // Airport located in South-West: x from -320 to -100, z from 20 to 320
     const airportCenter = new THREE.Vector3(-210, 0, 170);
     const airportWidth = 220;
     const airportLength = 300;
@@ -357,7 +344,7 @@ export class CityBuilder {
     tarmac.receiveShadow = true;
     parent.add(tarmac);
 
-    // Runway (30m wide x 270m long)
+    // Runway
     const runwayGeo = new THREE.PlaneGeometry(32, 270);
     const runwayMat = this.materials.runway.clone();
     runwayMat.map = this.materials.runway.map.clone();
@@ -368,7 +355,7 @@ export class CityBuilder {
     runway.receiveShadow = true;
     parent.add(runway);
 
-    // Runway Lights (Green threshold, white runway edge, red end)
+    // Runway Lights
     const rLamps = new THREE.Group();
     for (let rz = -130; rz <= 130; rz += 20) {
       const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -387,6 +374,7 @@ export class CityBuilder {
     term.position.set(airportCenter.x - 50, 7, airportCenter.z - 80);
     term.castShadow = true;
     parent.add(term);
+    term.updateMatrixWorld(true);
     this.colliders.push(new THREE.Box3().setFromObject(term));
 
     // Control Tower
@@ -394,6 +382,7 @@ export class CityBuilder {
     const towerPillar = new THREE.Mesh(towerPillarGeo, this.materials.concrete);
     towerPillar.position.set(airportCenter.x - 70, 16, airportCenter.z - 30);
     parent.add(towerPillar);
+    towerPillar.updateMatrixWorld(true);
 
     const cabGeo = new THREE.CylinderGeometry(7, 5, 6, 12);
     const cabMat = new THREE.MeshStandardMaterial({ color: 0x112233, roughness: 0.1, metalness: 0.9 });
@@ -403,21 +392,21 @@ export class CityBuilder {
 
     this.colliders.push(new THREE.Box3().setFromObject(towerPillar));
 
-    // Airport Hangar (Large curved or arched shelter)
+    // Airport Hangar
     const hangarGeo = new THREE.BoxGeometry(45, 16, 50);
     const hangarMat = new THREE.MeshLambertMaterial({ color: 0x48525e });
     const hangar = new THREE.Mesh(hangarGeo, hangarMat);
     hangar.position.set(airportCenter.x - 55, 8, airportCenter.z + 50);
     parent.add(hangar);
+    hangar.updateMatrixWorld(true);
     this.colliders.push(new THREE.Box3().setFromObject(hangar));
 
-    // Spawns for Airplanes: Parked right on the runway / apron!
+    // Airplanes spawns
     this.spawnPoints.airplanes.push(
-      new THREE.Vector3(airportCenter.x + 30, 0.8, airportCenter.z - 90), // Runway ready for takeoff
-      new THREE.Vector3(airportCenter.x - 20, 0.8, airportCenter.z + 40)  // Apron near hangar
+      new THREE.Vector3(airportCenter.x + 30, 0.8, airportCenter.z - 90),
+      new THREE.Vector3(airportCenter.x - 20, 0.8, airportCenter.z + 40)
     );
 
-    // Also place special sports cars at airport parking
     this.spawnPoints.cars.push(
       new THREE.Vector3(airportCenter.x - 50, 0.5, airportCenter.z - 110)
     );
@@ -427,9 +416,8 @@ export class CityBuilder {
     const half = this.citySize / 2;
     const roadMat = this.materials.road;
 
-    // Horizontal and Vertical road strips
     for (let coord = -half + this.blockSize; coord < half; coord += this.blockSize) {
-      // Horizontal Road (running along X)
+      // Horizontal Road
       const hGeo = new THREE.PlaneGeometry(this.citySize, this.roadWidth);
       const hMat = roadMat.clone();
       hMat.map = roadMat.map.clone();
@@ -441,7 +429,7 @@ export class CityBuilder {
       hRoad.receiveShadow = true;
       parent.add(hRoad);
 
-      // Vertical Road (running along Z)
+      // Vertical Road
       const vGeo = new THREE.PlaneGeometry(this.roadWidth, this.citySize);
       const vMat = roadMat.clone();
       vMat.map = roadMat.map.clone();
@@ -452,10 +440,8 @@ export class CityBuilder {
       vRoad.receiveShadow = true;
       parent.add(vRoad);
 
-      // Traffic Waypoints along this road (East-West & North-South lanes)
       const laneOffset = 4.0;
       for (let p = -half + 40; p < half - 40; p += 80) {
-        // Horizontal road lanes
         this.trafficWaypoints.push({
           pos: new THREE.Vector3(p, 0.2, (coord - this.roadWidth / 2) + laneOffset),
           dir: new THREE.Vector3(1, 0, 0)
@@ -465,7 +451,6 @@ export class CityBuilder {
           dir: new THREE.Vector3(-1, 0, 0)
         });
 
-        // Vertical road lanes
         this.trafficWaypoints.push({
           pos: new THREE.Vector3((coord - this.roadWidth / 2) + laneOffset, 0.2, p),
           dir: new THREE.Vector3(0, 0, 1)
@@ -481,34 +466,27 @@ export class CityBuilder {
   buildStreetProps(parent) {
     const half = this.citySize / 2;
 
-    // Street Lamps, Palm Trees, Fire Hydrants along sidewalks
     for (let x = -half + this.blockSize; x < half; x += this.blockSize) {
       for (let z = -half + this.blockSize; z < half; z += this.blockSize) {
-        // Skip airport area
         if (x <= -120 && z >= 40) continue;
 
         const posX = x - this.roadWidth / 2;
         const posZ = z - this.roadWidth / 2;
 
-        // Street Lamp
         this.createStreetLamp(parent, posX - 9.5, posZ - 9.5);
         this.createStreetLamp(parent, posX + 9.5, posZ + 9.5);
 
-        // Palm Tree or Tree
         this.createTree(parent, posX + 9.5, posZ - 9.5);
         this.createTree(parent, posX - 9.5, posZ + 9.5);
 
-        // Fire Hydrant
         if (Math.random() > 0.5) {
           this.createHydrant(parent, posX - 9.5, posZ - 12.0);
         }
 
-        // Civilian car spawn on street
         if (Math.random() > 0.4) {
           this.spawnPoints.cars.push(new THREE.Vector3(posX + 4, 0.4, posZ + 20));
         }
 
-        // NPC spawn point
         this.spawnPoints.npcs.push(
           new THREE.Vector3(posX - 9.5, 0.4, posZ + 15),
           new THREE.Vector3(posX + 9.5, 0.4, posZ - 15)
@@ -521,19 +499,16 @@ export class CityBuilder {
     const lampGroup = new THREE.Group();
     lampGroup.position.set(x, 0, z);
 
-    // Pole
     const poleGeo = new THREE.CylinderGeometry(0.12, 0.18, 6.5, 6);
     const pole = new THREE.Mesh(poleGeo, this.materials.lampPole);
     pole.position.y = 3.25;
     lampGroup.add(pole);
 
-    // Arm
     const armGeo = new THREE.BoxGeometry(1.5, 0.12, 0.12);
     const arm = new THREE.Mesh(armGeo, this.materials.lampPole);
     arm.position.set(0.6, 6.4, 0);
     lampGroup.add(arm);
 
-    // Lantern Head
     const headGeo = new THREE.ConeGeometry(0.35, 0.35, 6);
     const head = new THREE.Mesh(headGeo, this.materials.lampLight);
     head.position.set(1.3, 6.2, 0);
@@ -547,13 +522,11 @@ export class CityBuilder {
     const tree = new THREE.Group();
     tree.position.set(x, 0, z);
 
-    // Trunk
     const trunkGeo = new THREE.CylinderGeometry(0.25, 0.4, 4.5, 6);
     const trunk = new THREE.Mesh(trunkGeo, this.materials.treeTrunk);
     trunk.position.y = 2.25;
     tree.add(trunk);
 
-    // Foliage (low-poly canopy)
     const folGeo = new THREE.DodecahedronGeometry(2.4, 0);
     const foliage = new THREE.Mesh(folGeo, this.materials.treeFoliage);
     foliage.position.y = 5.2;
@@ -561,7 +534,13 @@ export class CityBuilder {
     tree.add(foliage);
 
     parent.add(tree);
-    this.colliders.push(new THREE.Box3().setFromObject(trunk));
+
+    // Explicit world-space bounding box for tree trunk
+    const trunkBox = new THREE.Box3(
+      new THREE.Vector3(x - 0.45, 0, z - 0.45),
+      new THREE.Vector3(x + 0.45, 4.5, z + 0.45)
+    );
+    this.colliders.push(trunkBox);
   }
 
   createHydrant(parent, x, z) {
@@ -580,12 +559,10 @@ export class CityBuilder {
     parent.add(hyd);
   }
 
-  // Fast collision check against all buildings and static obstacles
   checkCollision(position, radius = 0.5) {
     const p = position;
     for (let i = 0; i < this.colliders.length; i++) {
       const box = this.colliders[i];
-      // Quick radius check against AABB
       if (
         p.x >= box.min.x - radius &&
         p.x <= box.max.x + radius &&

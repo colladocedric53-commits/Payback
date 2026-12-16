@@ -47,7 +47,7 @@ export class Game {
     this.city.buildCity();
 
     this.player = new Player(this.scene, this.city);
-    this.player.position.set(0, 0, 0);
+    this.player.position.set(0, 0, 4);
 
     this.vehicles = [];
     this.airplanes = [];
