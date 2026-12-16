@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Vehicle } from './Vehicle.js';
 import { soundManager } from '../audio/SoundManager.js';
+import { modelLibrary } from '../world/ModelLibrary.js';
 
 export class PoliceSystem {
   constructor(scene, city) {
@@ -112,9 +113,29 @@ export class PoliceOfficer {
     this.walkCycle = 0;
     this.radius = 0.5;
 
+    this.hasCharacterModel = false;
+    this.rig = null;
+
     this.mesh = this.createOfficerMesh();
     this.mesh.position.copy(this.position);
     this.scene.add(this.mesh);
+
+    // Upgrade to rigged SWAT character model once models finish loading
+    modelLibrary.onReady(() => this.applySwatModel());
+  }
+
+  applySwatModel() {
+    if (!modelLibrary.has('npc_swat') || this.isDead) return;
+    const inst = modelLibrary.instance('npc_swat', { height: 1.8 });
+    if (!inst) return;
+
+    while (this.mesh.children.length) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
+    this.mesh.add(inst);
+
+    this.rig = modelLibrary.extractRig(inst);
+    this.hasCharacterModel = true;
   }
 
   createOfficerMesh() {
@@ -202,15 +223,29 @@ export class PoliceOfficer {
       if (!colZ) this.position.z = nextZ;
 
       this.walkCycle += dt * 12;
-      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
-      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
-    } else {
+
+      if (this.hasCharacterModel && this.rig) {
+        const swing = Math.sin(this.walkCycle);
+        this.rig.leftLeg.rotation.x = swing * 0.7;
+        this.rig.rightLeg.rotation.x = -swing * 0.7;
+        this.rig.leftLowerLeg.rotation.x = Math.max(0, -swing) * 0.9;
+        this.rig.rightLowerLeg.rotation.x = Math.max(0, swing) * 0.9;
+        this.rig.leftArm.rotation.x = -swing * 0.5;
+      } else {
+        this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
+        this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
+      }
+    } else if (!this.hasCharacterModel) {
       this.leftLeg.rotation.x = 0;
       this.rightLeg.rotation.x = 0;
     }
 
     // Aim pose
-    this.rightArm.rotation.x = -Math.PI / 2;
+    if (this.hasCharacterModel && this.rig) {
+      this.rig.rightArm.rotation.x = -Math.PI / 2;
+    } else {
+      this.rightArm.rotation.x = -Math.PI / 2;
+    }
 
     // Fire weapon at player
     const now = performance.now() / 1000;

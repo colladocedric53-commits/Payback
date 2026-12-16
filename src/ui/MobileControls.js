@@ -72,14 +72,14 @@ export class MobileControls {
           pointer-events: auto;
         }
 
-        /* Compact Player Status */
+        /* Compact Player Status (small bars, sits beside the minimap) */
         .player-status {
           display: flex;
           flex-direction: column;
-          gap: 4px;
+          gap: 3px;
           background: rgba(14, 18, 26, 0.88);
-          padding: 8px 12px;
-          border-radius: 10px;
+          padding: 5px 8px;
+          border-radius: 8px;
           border: 1px solid rgba(255, 255, 255, 0.18);
           backdrop-filter: blur(6px);
           box-shadow: 0 4px 14px rgba(0,0,0,0.6);
@@ -87,15 +87,15 @@ export class MobileControls {
         .bar-container {
           display: flex;
           align-items: center;
-          gap: 6px;
-          font-size: 11px;
+          gap: 4px;
+          font-size: 9px;
           font-weight: 800;
         }
-        .bar-label { width: 32px; text-transform: uppercase; color: #a4abb5; }
+        .bar-label { width: 24px; text-transform: uppercase; color: #a4abb5; }
         .bar-bg {
-          width: 90px; height: 8px;
+          width: 64px; height: 6px;
           background: rgba(255, 255, 255, 0.15);
-          border-radius: 4px;
+          border-radius: 3px;
           overflow: hidden;
         }
         .bar-fill {
@@ -116,14 +116,14 @@ export class MobileControls {
         }
         .cash-text {
           color: #2ecc71;
-          font-size: 16px;
+          font-size: 13px;
           font-weight: 900;
           text-shadow: 0 2px 4px rgba(0,0,0,0.8);
         }
         .wanted-stars {
           display: flex;
-          gap: 2px;
-          font-size: 15px;
+          gap: 1px;
+          font-size: 11px;
           color: #4a5568;
         }
         .star-active {
@@ -136,36 +136,32 @@ export class MobileControls {
           to { transform: scale(1.15); }
         }
 
-        /* Center Weapon & Speedometer */
-        .center-hud {
-          position: absolute;
-          top: 10px;
-          left: 50%;
-          transform: translateX(-50%);
+        /* Left Weapon & Speedometer Cluster */
+        .left-hud {
           display: flex;
           flex-direction: column;
-          align-items: center;
+          align-items: flex-start;
           gap: 4px;
           pointer-events: auto;
         }
         .weapon-badge {
           background: rgba(14, 18, 26, 0.88);
-          padding: 6px 14px;
-          border-radius: 20px;
+          padding: 4px 10px;
+          border-radius: 16px;
           border: 1px solid rgba(255, 255, 255, 0.22);
-          font-size: 13px;
+          font-size: 11px;
           font-weight: 800;
           display: flex;
-          gap: 8px;
+          gap: 6px;
           align-items: center;
           cursor: pointer;
           backdrop-filter: blur(4px);
         }
         .speedometer {
           background: rgba(231, 76, 60, 0.88);
-          padding: 3px 10px;
-          border-radius: 10px;
-          font-size: 12px;
+          padding: 2px 8px;
+          border-radius: 8px;
+          font-size: 10px;
           font-weight: 900;
           display: none;
         }
@@ -174,10 +170,10 @@ export class MobileControls {
         .top-right-group {
           display: flex;
           align-items: flex-start;
-          gap: 8px;
+          gap: 6px;
         }
         #radar-canvas {
-          width: 86px; height: 86px;
+          width: 70px; height: 70px;
           border-radius: 50%;
           background: rgba(12, 16, 24, 0.92);
           border: 2px solid #00adb5;
@@ -188,7 +184,7 @@ export class MobileControls {
           border: 1px solid rgba(255, 255, 255, 0.2);
           color: #fff;
           border-radius: 50%;
-          width: 36px; height: 36px;
+          width: 32px; height: 32px;
           font-size: 16px;
           cursor: pointer;
           display: flex;
@@ -349,24 +345,7 @@ export class MobileControls {
       </style>
 
       <div class="top-hud">
-        <div class="player-status">
-          <div class="bar-container">
-            <span class="bar-label">HP</span>
-            <div class="bar-bg"><div id="health-bar" class="bar-fill health-fill"></div></div>
-          </div>
-          <div class="bar-container">
-            <span class="bar-label">ARM</span>
-            <div class="bar-bg"><div id="armor-bar" class="bar-fill armor-fill"></div></div>
-          </div>
-          <div class="cash-stars">
-            <span id="cash-display" class="cash-text">$500</span>
-            <div id="stars-container" class="wanted-stars">
-              <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="center-hud">
+        <div class="left-hud">
           <div id="weapon-btn" class="weapon-badge">
             <span id="weapon-icon">🔫</span>
             <span id="weapon-name">9mm Pistol</span>
@@ -376,7 +355,23 @@ export class MobileControls {
         </div>
 
         <div class="top-right-group">
-          <canvas id="radar-canvas" width="90" height="90"></canvas>
+          <div class="player-status">
+            <div class="bar-container">
+              <span class="bar-label">HP</span>
+              <div class="bar-bg"><div id="health-bar" class="bar-fill health-fill"></div></div>
+            </div>
+            <div class="bar-container">
+              <span class="bar-label">ARM</span>
+              <div class="bar-bg"><div id="armor-bar" class="bar-fill armor-fill"></div></div>
+            </div>
+            <div class="cash-stars">
+              <span id="cash-display" class="cash-text">$500</span>
+              <div id="stars-container" class="wanted-stars">
+                <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
+              </div>
+            </div>
+          </div>
+          <canvas id="radar-canvas" width="70" height="70"></canvas>
           <button id="mute-btn" class="audio-btn" title="Toggle Sound">🔊</button>
         </div>
       </div>

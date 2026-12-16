@@ -27,6 +27,8 @@ export default defineConfig({
     assetsDir: 'assets',
     sourcemap: false,
     minify: 'esbuild',
+    // Inline GLB models as data URIs so they load from file:// inside the Android WebView
+    assetsInlineLimit: 33554432,
     rollupOptions: {
       output: {
         format: 'iife',

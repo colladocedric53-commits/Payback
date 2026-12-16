@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { soundManager } from '../audio/SoundManager.js';
+import { modelLibrary } from '../world/ModelLibrary.js';
+
+const NPC_MODEL_POOL = ['npc_man_casual', 'npc_man_punk', 'npc_woman_casual'];
 
 export class NPCManager {
   constructor(scene, city) {
@@ -121,15 +124,28 @@ class NPC {
     this.despawnTimer = 0;
     this.walkCycle = Math.random() * Math.PI;
 
+    this.hasCharacterModel = false;
+    this.rig = null;
+
     this.mesh = this.createNPCMesh();
     this.mesh.position.copy(this.position);
     this.scene.add(this.mesh);
+
+    // Swap in a detailed rigged character model once models finish loading
+    modelLibrary.onReady(() => {
+      this.applyCharacterModel(this.mesh);
+    });
 
     this.radius = 0.5;
   }
 
   createNPCMesh() {
     const group = new THREE.Group();
+
+    if (modelLibrary.has('npc_man_casual')) {
+      this.applyCharacterModel(group);
+      return group;
+    }
 
     const shirtColors = [0x1e88e5, 0xe53935, 0x43a047, 0xfb8c00, 0x8e24aa, 0x00acc1, 0x546e7a, 0xf4511e];
     const skinColors = [0xf5d0b5, 0xdfa37a, 0xba8058, 0x8d5b4c];
@@ -177,6 +193,24 @@ class NPC {
     return group;
   }
 
+  applyCharacterModel(group) {
+    const names = NPC_MODEL_POOL.filter((n) => modelLibrary.has(n));
+    if (!names.length) return false;
+
+    const name = names[Math.floor(Math.random() * names.length)];
+    const inst = modelLibrary.instance(name, { height: 1.8 });
+    if (!inst) return false;
+
+    while (group.children.length) {
+      group.remove(group.children[0]);
+    }
+    group.add(inst);
+
+    this.rig = modelLibrary.extractRig(inst);
+    this.hasCharacterModel = true;
+    return true;
+  }
+
   update(dt, player) {
     if (this.isDead) {
       this.despawnTimer += dt;
@@ -188,8 +222,10 @@ class NPC {
       if (this.panicTimer <= 0) {
         this.state = 'wandering';
       }
-      this.leftArm.rotation.x = -2.8;
-      this.rightArm.rotation.x = -2.8;
+      if (!this.hasCharacterModel && this.leftArm) {
+        this.leftArm.rotation.x = -2.8;
+        this.rightArm.rotation.x = -2.8;
+      }
     }
 
     const currSpeed = this.state === 'panicking' ? this.panicSpeed : this.speed;
@@ -212,12 +248,29 @@ class NPC {
 
     // Walk animation
     this.walkCycle += dt * (this.state === 'panicking' ? 16 : 8);
-    this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
-    this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
 
-    if (this.state !== 'panicking') {
-      this.leftArm.rotation.x = -Math.sin(this.walkCycle) * 0.5;
-      this.rightArm.rotation.x = Math.sin(this.walkCycle) * 0.5;
+    if (this.hasCharacterModel && this.rig) {
+      const swing = Math.sin(this.walkCycle);
+      this.rig.leftLeg.rotation.x = swing * 0.75;
+      this.rig.rightLeg.rotation.x = -swing * 0.75;
+      this.rig.leftLowerLeg.rotation.x = Math.max(0, -swing) * 0.9;
+      this.rig.rightLowerLeg.rotation.x = Math.max(0, swing) * 0.9;
+
+      if (this.state === 'panicking') {
+        this.rig.leftArm.rotation.x = -2.8;
+        this.rig.rightArm.rotation.x = -2.8;
+      } else {
+        this.rig.leftArm.rotation.x = -swing * 0.55;
+        this.rig.rightArm.rotation.x = swing * 0.55;
+      }
+    } else {
+      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
+      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
+
+      if (this.state !== 'panicking') {
+        this.leftArm.rotation.x = -Math.sin(this.walkCycle) * 0.5;
+        this.rightArm.rotation.x = Math.sin(this.walkCycle) * 0.5;
+      }
     }
 
     this.mesh.position.copy(this.position);

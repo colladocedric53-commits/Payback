@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CityBuilder } from './world/CityBuilder.js';
+import { modelLibrary } from './world/ModelLibrary.js';
 import { Player } from './entities/Player.js';
 import { Vehicle } from './entities/Vehicle.js';
 import { Airplane } from './entities/Airplane.js';
@@ -46,6 +47,12 @@ export class Game {
     // World & Entities
     this.city = new CityBuilder(this.scene);
     this.city.buildCity();
+
+    // Load free CC0 3D models (buildings, cars, characters, street props)
+    // and upgrade the procedural world with them once ready
+    modelLibrary.init()
+      .then(() => this.city.applyModelUpgrades())
+      .catch(() => {});
 
     // Player starts safely in center of open street
     this.player = new Player(this.scene, this.city);
