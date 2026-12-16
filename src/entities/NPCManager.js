@@ -8,8 +8,7 @@ export class NPCManager {
     this.npcs = [];
     this.pickups = [];
 
-    // Max active NPCs for optimal 60 FPS on Oppo A5s PowerVR GE8320
-    this.maxNPCs = 24;
+    this.maxNPCs = 32;
 
     this.initNPCs();
   }
@@ -31,38 +30,35 @@ export class NPCManager {
   }
 
   update(dt, player, worldGame) {
-    // Update NPCs
     for (let i = this.npcs.length - 1; i >= 0; i--) {
       const npc = this.npcs[i];
       npc.update(dt, player);
 
-      if (npc.isDead && npc.despawnTimer > 8.0) {
+      if (npc.isDead && npc.despawnTimer > 7.0) {
         this.scene.remove(npc.mesh);
         this.npcs.splice(i, 1);
 
-        // Respawn replacement NPC in distance
         if (this.city.sidewalkWaypoints.length > 0) {
           const wp = this.city.sidewalkWaypoints[Math.floor(Math.random() * this.city.sidewalkWaypoints.length)];
-          if (wp.distanceTo(player.position) > 40) {
+          if (wp.distanceTo(player.position) > 45) {
             this.spawnNPC(wp.clone());
           }
         }
       }
     }
 
-    // Update Pickups
+    // Pickups rotation & collection
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
-      p.mesh.rotation.y += dt * 3.0;
+      p.mesh.rotation.y += dt * 3.2;
 
-      // Check player collection
-      if (p.mesh.position.distanceTo(player.position) < 1.8) {
+      if (p.mesh.position.distanceTo(player.position) < 2.0) {
         if (p.type === 'cash') {
           player.addCash(p.amount);
         } else if (p.type === 'ammo') {
           const wep = player.getCurrentWeapon();
           if (wep && wep.ammo !== Infinity) {
-            wep.ammo = Math.min(wep.maxAmmo, wep.ammo + 20);
+            wep.ammo = Math.min(wep.maxAmmo, wep.ammo + 30);
             soundManager.playCash();
           }
         }
@@ -72,13 +68,12 @@ export class NPCManager {
     }
   }
 
-  spawnCashPickup(position, amount = 50) {
+  spawnCashPickup(position, amount = 60) {
     const pickupGroup = new THREE.Group();
-    pickupGroup.position.copy(position).add(new THREE.Vector3(0, 0.4, 0));
+    pickupGroup.position.copy(position).add(new THREE.Vector3(0, 0.45, 0));
 
-    // Green banknote mesh
-    const noteGeo = new THREE.BoxGeometry(0.8, 0.05, 0.4);
-    const noteMat = new THREE.MeshBasicMaterial({ color: 0x22bb33 });
+    const noteGeo = new THREE.BoxGeometry(0.85, 0.05, 0.45);
+    const noteMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
     const note = new THREE.Mesh(noteGeo, noteMat);
     pickupGroup.add(note);
 
@@ -86,7 +81,20 @@ export class NPCManager {
     this.pickups.push({ mesh: pickupGroup, type: 'cash', amount: amount });
   }
 
-  alertNearbyNPCs(origin, radius = 25) {
+  spawnAmmoPickup(position) {
+    const pickupGroup = new THREE.Group();
+    pickupGroup.position.copy(position).add(new THREE.Vector3(0, 0.45, 0));
+
+    const boxGeo = new THREE.BoxGeometry(0.5, 0.4, 0.5);
+    const boxMat = new THREE.MeshLambertMaterial({ color: 0xffab00 });
+    const box = new THREE.Mesh(boxGeo, boxMat);
+    pickupGroup.add(box);
+
+    this.scene.add(pickupGroup);
+    this.pickups.push({ mesh: pickupGroup, type: 'ammo' });
+  }
+
+  alertNearbyNPCs(origin, radius = 28) {
     this.npcs.forEach((npc) => {
       if (!npc.isDead && npc.position.distanceTo(origin) < radius) {
         npc.triggerPanic(origin);
@@ -103,68 +111,67 @@ class NPC {
     this.position = position.clone();
     this.velocity = new THREE.Vector3();
     this.rotation = Math.random() * Math.PI * 2;
-    this.speed = 2.2;
-    this.panicSpeed = 6.2;
+    this.speed = 2.4;
+    this.panicSpeed = 6.4;
 
     this.health = 50;
     this.isDead = false;
-    this.state = 'wandering'; // 'wandering', 'panicking', 'dead'
+    this.state = 'wandering';
     this.panicTimer = 0;
     this.despawnTimer = 0;
     this.walkCycle = Math.random() * Math.PI;
 
-    // Visual Mesh
     this.mesh = this.createNPCMesh();
     this.mesh.position.copy(this.position);
     this.scene.add(this.mesh);
 
-    this.radius = 0.45;
+    this.radius = 0.5;
   }
 
   createNPCMesh() {
     const group = new THREE.Group();
 
-    // Random colors for diversity
-    const shirtColors = [0x3498db, 0xe74c3c, 0x2ecc71, 0xf39c12, 0x9b59b6, 0x1abc9c, 0xecf0f1];
-    const skinColors = [0xf3c5a5, 0xdfa37a, 0xba8058, 0x8a5538];
+    const shirtColors = [0x1e88e5, 0xe53935, 0x43a047, 0xfb8c00, 0x8e24aa, 0x00acc1, 0x546e7a, 0xf4511e];
+    const skinColors = [0xf5d0b5, 0xdfa37a, 0xba8058, 0x8d5b4c];
 
     const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)] });
     const skinMat = new THREE.MeshLambertMaterial({ color: skinColors[Math.floor(Math.random() * skinColors.length)] });
-    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x2c3e50 });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x263238 });
 
     // Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.3), shirtMat);
-    torso.position.y = 1.15;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.32), shirtMat);
+    torso.position.y = 1.18;
     torso.castShadow = true;
     group.add(torso);
 
     // Head
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.35, 0.32), skinMat);
-    head.position.y = 1.68;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.34), skinMat);
+    head.position.y = 1.72;
     head.castShadow = true;
     group.add(head);
 
-    // Limbs
-    const legGeo = new THREE.BoxGeometry(0.2, 0.65, 0.2);
-    legGeo.translate(0, -0.325, 0);
+    // Legs
+    const legGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
+    legGeo.translate(0, -0.35, 0);
 
     this.leftLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.leftLeg.position.set(-0.15, 0.8, 0);
+    this.leftLeg.position.set(-0.16, 0.82, 0);
     group.add(this.leftLeg);
 
     this.rightLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.rightLeg.position.set(0.15, 0.8, 0);
+    this.rightLeg.position.set(0.16, 0.82, 0);
     group.add(this.rightLeg);
 
-    const armGeo = new THREE.BoxGeometry(0.16, 0.55, 0.16);
-    armGeo.translate(0, -0.275, 0);
+    // Arms
+    const armGeo = new THREE.BoxGeometry(0.18, 0.6, 0.18);
+    armGeo.translate(0, -0.3, 0);
 
     this.leftArm = new THREE.Mesh(armGeo, shirtMat);
-    this.leftArm.position.set(-0.35, 1.45, 0);
+    this.leftArm.position.set(-0.38, 1.48, 0);
     group.add(this.leftArm);
 
     this.rightArm = new THREE.Mesh(armGeo, shirtMat);
-    this.rightArm.position.set(0.35, 1.45, 0);
+    this.rightArm.position.set(0.38, 1.48, 0);
     group.add(this.rightArm);
 
     return group;
@@ -181,30 +188,32 @@ class NPC {
       if (this.panicTimer <= 0) {
         this.state = 'wandering';
       }
-
-      // Hands up in panic
       this.leftArm.rotation.x = -2.8;
       this.rightArm.rotation.x = -2.8;
     }
 
-    // Move forward in current direction
     const currSpeed = this.state === 'panicking' ? this.panicSpeed : this.speed;
     const forward = new THREE.Vector3(Math.sin(this.rotation), 0, Math.cos(this.rotation));
 
-    const nextPos = this.position.clone().addScaledVector(forward, currSpeed * dt);
-    const col = this.city.checkCollision(nextPos, this.radius);
+    // Collision check against buildings (Never pass through buildings!)
+    const nextX = this.position.x + forward.x * currSpeed * dt;
+    const colX = this.city.checkCollision(new THREE.Vector3(nextX, 0, this.position.z), this.radius);
 
-    if (col) {
-      // Pick new random heading
-      this.rotation += Math.PI * (0.5 + Math.random() * 0.5);
+    const nextZ = this.position.z + forward.z * currSpeed * dt;
+    const colZ = this.city.checkCollision(new THREE.Vector3(this.position.x, 0, nextZ), this.radius);
+
+    if (colX || colZ) {
+      // Pick new random heading on hitting walls
+      this.rotation += Math.PI * (0.6 + Math.random() * 0.8);
     } else {
-      this.position.copy(nextPos);
+      this.position.x = nextX;
+      this.position.z = nextZ;
     }
 
-    // Walking animation
+    // Walk animation
     this.walkCycle += dt * (this.state === 'panicking' ? 16 : 8);
-    this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.6;
-    this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.6;
+    this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
+    this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
 
     if (this.state !== 'panicking') {
       this.leftArm.rotation.x = -Math.sin(this.walkCycle) * 0.5;
@@ -220,11 +229,9 @@ class NPC {
     this.state = 'panicking';
     this.panicTimer = 6.0;
 
-    // Run away from danger
     const away = this.position.clone().sub(dangerOrigin).normalize();
     this.rotation = Math.atan2(away.x, away.z);
 
-    // Scream sound
     if (Math.random() > 0.6) {
       soundManager.playScream();
     }
@@ -239,6 +246,11 @@ class NPC {
 
     if (this.health <= 0) {
       this.die(attacker, worldGame);
+    } else {
+      // Injuring a civilian awards 1 wanted star
+      if (attacker && attacker.increaseWantedLevel) {
+        attacker.increaseWantedLevel(1);
+      }
     }
   }
 
@@ -250,16 +262,16 @@ class NPC {
 
     soundManager.playScream();
 
-    // Knock down to ground
     this.mesh.rotation.x = Math.PI / 2;
     this.mesh.position.y = 0.2;
 
-    // Drop cash or ammo
     if (worldGame?.npcManager) {
-      worldGame.npcManager.spawnCashPickup(this.position, 25 + Math.floor(Math.random() * 50));
+      worldGame.npcManager.spawnCashPickup(this.position, 35 + Math.floor(Math.random() * 65));
+      if (Math.random() > 0.5) {
+        worldGame.npcManager.spawnAmmoPickup(this.position);
+      }
     }
 
-    // Killing civilian grants wanted star
     if (killer && killer.increaseWantedLevel) {
       killer.increaseWantedLevel(1);
     }
