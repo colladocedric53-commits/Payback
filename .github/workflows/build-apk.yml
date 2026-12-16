@@ -1,0 +1,61 @@
+name: Build Payback 2 Android APK
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Android APK (Oppo A5s Compatible)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Web Dependencies
+        run: npm install
+
+      - name: Build Optimized 3D WebGL Bundle
+        run: |
+          npm run build
+          mkdir -p app/src/main/assets/www
+          cp -r dist/* app/src/main/assets/www/
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build Android Debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare APK Deliverable
+        run: |
+          mkdir -p build-deliverable
+          cp app/build/outputs/apk/debug/app-debug.apk build-deliverable/Payback2-OppoA5s-v1.0.apk
+          ls -lh build-deliverable/
+
+      - name: Upload APK to GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Payback2-OppoA5s-v1.0-APK
+          path: build-deliverable/Payback2-OppoA5s-v1.0.apk
+          if-no-files-found: error
+          retention-days: 30
