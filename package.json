@@ -1,0 +1,16 @@
+{
+  "name": "payback2-game",
+  "version": "1.0.0",
+  "description": "Payback 2 style 3D open-world action game for mobile and web",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "vite build --base=./",
+    "preview": "vite preview --host 0.0.0.0 --port 3000"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

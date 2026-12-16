@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Payback2" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/game_bg</item>
+    </style>
+
+    <style name="Theme.Payback2.Fullscreen" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/game_bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>
