@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { soundManager } from '../audio/SoundManager.js';
+import { modelLibrary } from '../world/ModelLibrary.js';
+
+const CAR_MODEL_MAP = {
+  sedan: 'car_hatchback_red',
+  sports: 'car_coupe',
+  taxi: 'car_hatchback_yellow',
+  muscle: 'car_wagon'
+};
 
 export class Vehicle {
   constructor(scene, city, type = 'sedan', position = new THREE.Vector3()) {
@@ -44,6 +52,41 @@ export class Vehicle {
     this.scene.add(this.mesh);
 
     this.radius = this.specs.radius;
+
+    // Upgrade to detailed 3D car model once models finish loading
+    modelLibrary.onReady(() => this.upgradeToModelMesh());
+  }
+
+  upgradeToModelMesh() {
+    const modelName = CAR_MODEL_MAP[this.type];
+    if (!modelName || this.isDestroyed || !modelLibrary.has(modelName)) return;
+
+    const inst = modelLibrary.instance(modelName, { length: this.type === 'sports' ? 4.6 : 4.4 });
+    if (!inst) return;
+
+    while (this.mesh.children.length) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
+    this.mesh.add(inst);
+
+    const wheels = modelLibrary.collectWheels(inst);
+    if (wheels.length) {
+      this.wheels = wheels.map((w) => ({
+        hub: null,
+        mesh: w,
+        isFront: /_F/i.test(w.name)
+      }));
+    }
+
+    if (this.type === 'taxi') {
+      const box = new THREE.Box3().setFromObject(inst);
+      const signMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 0.2, 0.3),
+        new THREE.MeshLambertMaterial({ color: 0xffcc00 })
+      );
+      signMesh.position.set(0, box.max.y + 0.1, -0.1);
+      this.mesh.add(signMesh);
+    }
   }
 
   getVehicleSpecs(type) {
@@ -293,7 +336,7 @@ export class Vehicle {
     // Wheel Animation
     this.wheels.forEach((w) => {
       w.mesh.rotation.x += (this.speed / 0.38) * dt;
-      if (w.isFront) {
+      if (w.isFront && w.hub) {
         w.hub.rotation.y = this.steering;
       }
     });

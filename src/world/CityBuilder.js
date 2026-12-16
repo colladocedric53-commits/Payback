@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { modelLibrary } from './ModelLibrary.js';
 
 export class CityBuilder {
   constructor(scene) {
@@ -6,6 +7,9 @@ export class CityBuilder {
     this.colliders = []; // Array of THREE.Box3 for static collision
     this.buildings = [];
     this.roads = [];
+    this.pendingModelUpgrades = [];
+    this.upgradeMeshes = new Map();
+    this.upgradeKeyCounter = 0;
     this.spawnPoints = {
       player: new THREE.Vector3(0, 0, 0), // Centered on clear open road
       cars: [],
@@ -366,8 +370,10 @@ export class CityBuilder {
     // (distance 36m from block center, leaving 4m sidewalk border clear of roads!)
     const propDist = this.lotSize / 2 - 3.2;
 
-    this.createStreetLamp(parent, bx - propDist, bz - propDist);
-    this.createStreetLamp(parent, bx + propDist, bz + propDist);
+    const lampGroups = [
+      this.createStreetLamp(parent, bx - propDist, bz - propDist),
+      this.createStreetLamp(parent, bx + propDist, bz + propDist)
+    ];
 
     this.createTree(parent, bx + propDist, bz - propDist);
     this.createTree(parent, bx - propDist, bz + propDist);
@@ -376,8 +382,20 @@ export class CityBuilder {
       this.createHydrant(parent, bx - propDist, bz);
     }
 
+    // Upgrade to 3D street models (streetlight, traffic light, stop sign) once loaded
+    if (this.hasBuildingModels() || !modelLibrary.ready) {
+      const propKey = 'p' + (this.upgradeKeyCounter++);
+      this.upgradeMeshes.set(propKey, lampGroups.filter(Boolean));
+      this.pendingModelUpgrades.push({
+        parent,
+        key: propKey,
+        build: () => this.buildBlockProps(parent, bx, bz, propDist)
+      });
+    }
+
     // Determine district architecture based on distance from center
     const distFromCenter = Math.hypot(bx, bz);
+    const colliderRangeStart = this.colliders.length;
 
     if (distFromCenter < 180) {
       // 1. Downtown Financial District: Mega Glass & Steel Skyscrapers
@@ -392,13 +410,59 @@ export class CityBuilder {
       // 4. Residential Suburbs: Luxury Apartments & Villas
       this.buildResidentialBlock(parent, bx, bz);
     }
+
+    // Colliders pushed by the district builders; removed when the block
+    // upgrades to 3D models (tree colliders are kept)
+    const colliderRangeEnd = this.colliders.length;
+    this.pendingModelUpgrades.forEach((upgrade) => {
+      if (upgrade.parent === parent && upgrade.colliderRange === undefined) {
+        upgrade.colliderRange = [colliderRangeStart, colliderRangeEnd];
+      }
+    });
   }
 
   buildSkyscraperBlock(parent, bx, bz) {
     const size = this.lotSize - 16; // 64m footprint
-    const height = 55 + Math.random() * 55; // 55m to 110m high!
+    const design = Math.floor(Math.random() * 3);
 
-    const towerGeo = new THREE.BoxGeometry(size, height, size);
+    if (design === 0) {
+      // Classic single glass tower
+      const height = 55 + Math.random() * 55;
+      this.addTowerBox(parent, bx, bz, size, height, 0);
+      this.addRooftop(parent, bx, bz, size * 0.45, height + 4);
+      this.addAntenna(parent, bx, bz, height + 4, 16);
+    } else if (design === 1) {
+      // Stepped art-deco setback tower
+      const h1 = 38 + Math.random() * 22;
+      const h2 = h1 * (0.55 + Math.random() * 0.2);
+      const h3 = h2 * (0.5 + Math.random() * 0.2);
+      this.addTowerBox(parent, bx, bz, size, h1, 0);
+      this.addTowerBox(parent, bx, bz, size * 0.72, h2, h1);
+      this.addTowerBox(parent, bx, bz, size * 0.45, h3, h1 + h2);
+      this.addAntenna(parent, bx, bz, h1 + h2 + h3, 12);
+    } else {
+      // Twin towers with a skybridge
+      const hA = 48 + Math.random() * 40;
+      const hB = hA * (0.55 + Math.random() * 0.35);
+      const off = size * 0.24;
+      const sub = size * 0.46;
+      this.addTowerBox(parent, bx - off, bz - off * 0.4, sub, hA, 0);
+      this.addTowerBox(parent, bx + off, bz + off * 0.4, sub, hB, 0);
+
+      const bridgeH = Math.min(hA, hB) * 0.62;
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(off * 2, 3.2, sub * 0.5),
+        this.materials.glassTower
+      );
+      bridge.position.set(bx, bridgeH, bz);
+      parent.add(bridge);
+      this.buildings.push(bridge);
+
+      if (Math.random() > 0.5) this.addAntenna(parent, bx - off, bz - off * 0.4, hA, 14);
+    }
+  }
+
+  addTowerBox(parent, cx, cz, size, height, baseY) {
     const winMat = this.materials.window.clone();
     winMat.map = this.materials.window.map.clone();
     winMat.map.repeat.set(size / 8, height / 10);
@@ -409,38 +473,56 @@ export class CityBuilder {
       winMat, winMat
     ];
 
-    const tower = new THREE.Mesh(towerGeo, materials);
-    tower.position.set(bx, height / 2 + 0.25, bz);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(size, height, size), materials);
+    tower.position.set(cx, baseY + height / 2 + 0.25, cz);
     tower.castShadow = true;
     tower.receiveShadow = true;
     parent.add(tower);
+    this.buildings.push(tower);
 
-    // Helipad Roof or HVAC Units
-    const roofGeo = new THREE.BoxGeometry(size * 0.45, 4, size * 0.45);
-    const roofMesh = new THREE.Mesh(roofGeo, this.materials.concrete);
-    roofMesh.position.set(bx, height + 2.25, bz);
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(cx - size / 2, 0, cz - size / 2),
+      new THREE.Vector3(cx + size / 2, baseY + height, cz + size / 2)
+    ));
+    return tower;
+  }
+
+  addRooftop(parent, cx, cz, size, topY) {
+    const roofMesh = new THREE.Mesh(new THREE.BoxGeometry(size, 4, size), this.materials.concrete);
+    roofMesh.position.set(cx, topY - 2, cz);
     parent.add(roofMesh);
+  }
 
-    // Tall Antenna with flashing warning beacon
-    const spireGeo = new THREE.CylinderGeometry(0.3, 0.9, 16, 6);
+  addAntenna(parent, cx, cz, baseY, spireHeight) {
+    const spireGeo = new THREE.CylinderGeometry(0.3, 0.9, spireHeight, 6);
     const spire = new THREE.Mesh(spireGeo, this.materials.lampPole);
-    spire.position.set(bx, height + 12.25, bz);
+    spire.position.set(cx, baseY + spireHeight / 2, cz);
     parent.add(spire);
 
     const beaconGeo = new THREE.SphereGeometry(0.8, 6, 6);
     const beacon = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff0000 }));
-    beacon.position.set(bx, height + 20.25, bz);
+    beacon.position.set(cx, baseY + spireHeight + 0.8, cz);
     parent.add(beacon);
-
-    // Register Building Collider from y = 0
-    this.colliders.push(new THREE.Box3(
-      new THREE.Vector3(bx - size / 2, 0, bz - size / 2),
-      new THREE.Vector3(bx + size / 2, height + 4, bz + size / 2)
-    ));
-    this.buildings.push(tower);
   }
 
   buildCommercialBlock(parent, bx, bz) {
+    if (this.hasBuildingModels()) {
+      this.buildModelCommercialBlock(parent, bx, bz);
+      return;
+    }
+
+    const key = 'u' + (this.upgradeKeyCounter++);
+    const collector = [];
+    this.upgradeMeshes.set(key, collector);
+    this.buildProceduralCommercialBlock(parent, bx, bz, collector);
+    this.pendingModelUpgrades.push({
+      parent,
+      key,
+      build: () => this.buildModelCommercialBlock(parent, bx, bz)
+    });
+  }
+
+  buildProceduralCommercialBlock(parent, bx, bz, collector = null) {
     // 2 Mid-rise boutique buildings with neon signage & awnings
     const subSize = (this.lotSize - 20) / 2; // 30m each
     const offsets = [
@@ -455,6 +537,7 @@ export class CityBuilder {
       bMesh.position.set(bx + off.dx, h / 2 + 0.25, bz + off.dz);
       bMesh.castShadow = true;
       parent.add(bMesh);
+      if (collector) collector.push(bMesh);
 
       // Rooftop Neon Billboard
       const signGeo = new THREE.BoxGeometry(subSize * 0.7, 5, 0.8);
@@ -462,6 +545,7 @@ export class CityBuilder {
       const sign = new THREE.Mesh(signGeo, neonMat);
       sign.position.set(bx + off.dx, h + 3, bz + off.dz);
       parent.add(sign);
+      if (collector) collector.push(sign);
 
       this.colliders.push(new THREE.Box3(
         new THREE.Vector3(bx + off.dx - subSize / 2, 0, bz + off.dz - subSize / 2),
@@ -474,7 +558,61 @@ export class CityBuilder {
     this.spawnPoints.cars.push(new THREE.Vector3(bx + subSize / 2, 0.4, bz - subSize / 2));
   }
 
+  buildModelCommercialBlock(parent, bx, bz) {
+    const subSize = (this.lotSize - 20) / 2; // 30m each
+    const pool = ['bldg_4story', 'bldg_3story_slim', 'bldg_6story', 'bldg_3story_balcony'];
+    const offsets = [
+      { dx: -subSize / 2 - 3, dz: -subSize / 2 - 3 },
+      { dx: subSize / 2 + 3, dz: subSize / 2 + 3 }
+    ];
+
+    offsets.forEach((off, idx) => {
+      const name = pool[Math.floor(Math.random() * pool.length)];
+      const inst = modelLibrary.instance(name, { width: subSize, depth: subSize, height: 34, yaw: this.randomYaw() });
+      if (!inst) {
+        if (idx === 0) this.buildProceduralCommercialBlock(parent, bx, bz);
+        return;
+      }
+      inst.position.set(bx + off.dx, 0.25, bz + off.dz);
+      parent.add(inst);
+
+      const instBox = new THREE.Box3().setFromObject(inst);
+      const instSize = new THREE.Vector3();
+      instBox.getSize(instSize);
+
+      const signGeo = new THREE.BoxGeometry(instSize.x * 0.7, 5, 0.8);
+      const neonMat = idx === 0 ? this.materials.neonRed : this.materials.neonBlue;
+      const sign = new THREE.Mesh(signGeo, neonMat);
+      sign.position.set(bx + off.dx, instBox.max.y + 2.5, bz + off.dz);
+      parent.add(sign);
+
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(bx + off.dx - instSize.x / 2, 0, bz + off.dz - instSize.z / 2),
+        new THREE.Vector3(bx + off.dx + instSize.x / 2, instBox.max.y, bz + off.dz + instSize.z / 2)
+      ));
+    });
+
+    this.spawnPoints.cars.push(new THREE.Vector3(bx + subSize / 2, 0.4, bz - subSize / 2));
+  }
+
   buildResidentialBlock(parent, bx, bz) {
+    if (this.hasBuildingModels()) {
+      this.buildModelResidentialBlock(parent, bx, bz);
+      return;
+    }
+
+    const key = 'u' + (this.upgradeKeyCounter++);
+    const collector = [];
+    this.upgradeMeshes.set(key, collector);
+    this.buildProceduralResidentialBlock(parent, bx, bz, collector);
+    this.pendingModelUpgrades.push({
+      parent,
+      key,
+      build: () => this.buildModelResidentialBlock(parent, bx, bz)
+    });
+  }
+
+  buildProceduralResidentialBlock(parent, bx, bz, collector = null) {
     // 4 Modern Apartments / Townhouses
     const quadSize = 26;
     const quads = [
@@ -494,12 +632,14 @@ export class CityBuilder {
       bMesh.position.set(bx + q.x, h / 2 + 0.25, bz + q.z);
       bMesh.castShadow = true;
       parent.add(bMesh);
+      if (collector) collector.push(bMesh);
 
       // Balcony trims
       const balGeo = new THREE.BoxGeometry(quadSize * 0.6, 1.2, 2.5);
       const bal = new THREE.Mesh(balGeo, this.materials.concrete);
       bal.position.set(bx + q.x, h * 0.6, bz + q.z + quadSize / 2 + 1.2);
       parent.add(bal);
+      if (collector) collector.push(bal);
 
       this.colliders.push(new THREE.Box3(
         new THREE.Vector3(bx + q.x - quadSize / 2, 0, bz + q.z - quadSize / 2),
@@ -509,7 +649,55 @@ export class CityBuilder {
     });
   }
 
+  buildModelResidentialBlock(parent, bx, bz) {
+    const pool = ['bldg_2story_balcony', 'bldg_3story_small', 'bldg_3story_balcony', 'bldg_3story_slim'];
+    const quads = [
+      { x: -16, z: -16 },
+      { x: 16, z: -16 },
+      { x: -16, z: 16 },
+      { x: 16, z: 16 }
+    ];
+
+    quads.forEach((q) => {
+      if (Math.random() > 0.85) return; // Occasional courtyard gap
+      const name = pool[Math.floor(Math.random() * pool.length)];
+      const inst = modelLibrary.instance(name, { width: 26, depth: 26, height: 20, yaw: this.randomYaw() });
+      if (!inst) return;
+      inst.position.set(bx + q.x, 0.25, bz + q.z);
+      parent.add(inst);
+
+      const instBox = new THREE.Box3().setFromObject(inst);
+      const instSize = new THREE.Vector3();
+      instBox.getSize(instSize);
+
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(bx + q.x - instSize.x / 2, 0, bz + q.z - instSize.z / 2),
+        new THREE.Vector3(bx + q.x + instSize.x / 2, instBox.max.y, bz + q.z + instSize.z / 2)
+      ));
+    });
+  }
+
   buildIndustrialBlock(parent, bx, bz) {
+    if (this.hasBuildingModels() && Math.random() > 0.35) {
+      this.buildModelIndustrialBlock(parent, bx, bz);
+      return;
+    }
+
+    const key = 'u' + (this.upgradeKeyCounter++);
+    const collector = [];
+    this.upgradeMeshes.set(key, collector);
+    this.buildProceduralIndustrialBlock(parent, bx, bz, collector);
+    this.pendingModelUpgrades.push({
+      parent,
+      key,
+      build: () => {
+        if (Math.random() > 0.35) this.buildModelIndustrialBlock(parent, bx, bz);
+        else this.buildProceduralIndustrialBlock(parent, bx, bz);
+      }
+    });
+  }
+
+  buildProceduralIndustrialBlock(parent, bx, bz, collector = null) {
     // Wide industrial warehouse
     const wWidth = 68;
     const wDepth = 42;
@@ -520,6 +708,7 @@ export class CityBuilder {
     wMesh.position.set(bx, h / 2 + 0.25, bz);
     wMesh.castShadow = true;
     parent.add(wMesh);
+    if (collector) collector.push(wMesh);
 
     this.colliders.push(new THREE.Box3(
       new THREE.Vector3(bx - wWidth / 2, 0, bz - wDepth / 2),
@@ -541,6 +730,73 @@ export class CityBuilder {
         new THREE.Vector3(bx - 24 + i * 8 + 3.5, 8, bz + 26 + 8)
       ));
     }
+  }
+
+  buildModelIndustrialBlock(parent, bx, bz) {
+    const name = Math.random() > 0.5 ? 'bldg_tower_a' : 'bldg_tower_b';
+    const inst = modelLibrary.instance(name, { width: 64, depth: 44, height: 26, yaw: this.randomYaw() });
+    if (!inst) {
+      this.buildProceduralIndustrialBlock(parent, bx, bz);
+      return;
+    }
+    inst.position.set(bx, 0.25, bz);
+    parent.add(inst);
+
+    const instBox = new THREE.Box3().setFromObject(inst);
+    const instSize = new THREE.Vector3();
+    instBox.getSize(instSize);
+
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(bx - instSize.x / 2, 0, bz - instSize.z / 2),
+      new THREE.Vector3(bx + instSize.x / 2, instBox.max.y, bz + instSize.z / 2)
+    ));
+
+    // Shipping container stacks beside the model building
+    const containerColors = [0xd32f2f, 0x1976d2, 0xfbc02d, 0x388e3c];
+    for (let i = 0; i < 4; i++) {
+      const cMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(7, 3.2, 16),
+        new THREE.MeshLambertMaterial({ color: containerColors[i % containerColors.length] })
+      );
+      cMesh.position.set(bx - 24 + i * 8, 1.6 + (i >= 2 ? 3.2 : 0), bz + 28);
+      parent.add(cMesh);
+    }
+  }
+
+  hasBuildingModels() {
+    return modelLibrary.ready && modelLibrary.has('bldg_4story');
+  }
+
+  randomYaw() {
+    return Math.floor(Math.random() * 4) * (Math.PI / 2);
+  }
+
+  applyModelUpgrades() {
+    const upgrades = this.pendingModelUpgrades;
+    this.pendingModelUpgrades = [];
+
+    // Drop procedural building colliders (trees keep theirs) before rebuilding
+    upgrades.forEach((upgrade) => {
+      if (!upgrade.colliderRange) return;
+      for (let i = upgrade.colliderRange[0]; i < upgrade.colliderRange[1]; i++) {
+        const box = this.colliders[i];
+        if (box && !box.isTree) box._upgradeRemove = true;
+      }
+    });
+    this.colliders = this.colliders.filter((box) => !box._upgradeRemove);
+
+    upgrades.forEach((upgrade) => {
+      try {
+        const meshes = this.upgradeMeshes.get(upgrade.key);
+        if (meshes) {
+          meshes.forEach((mesh) => upgrade.parent.remove(mesh));
+          this.upgradeMeshes.delete(upgrade.key);
+        }
+        upgrade.build();
+      } catch (e) {
+        // Keep the procedural block if the model upgrade fails
+      }
+    });
   }
 
   buildAirport(parent) {
@@ -635,9 +891,30 @@ export class CityBuilder {
     );
   }
 
+  buildBlockProps(parent, bx, bz, propDist) {
+    this.createStreetLamp(parent, bx - propDist, bz - propDist);
+    this.createStreetLamp(parent, bx + propDist, bz + propDist);
+
+    if (Math.random() > 0.5) {
+      this.createStopSign(parent, bx - propDist, bz + propDist, Math.PI);
+    }
+    if (Math.random() > 0.4) {
+      this.createTrafficLight(parent, bx + propDist, bz - propDist, Math.PI);
+    }
+  }
+
   createStreetLamp(parent, x, z) {
     const lampGroup = new THREE.Group();
     lampGroup.position.set(x, 0, z);
+
+    if (modelLibrary.has('prop_streetlight')) {
+      const inst = modelLibrary.instance('prop_streetlight', { height: 6.5, yaw: Math.random() > 0.5 ? 0 : Math.PI });
+      if (inst) {
+        lampGroup.add(inst);
+        parent.add(lampGroup);
+        return lampGroup;
+      }
+    }
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.5, 6), this.materials.lampPole);
     pole.position.y = 3.25;
@@ -653,6 +930,22 @@ export class CityBuilder {
     lampGroup.add(head);
 
     parent.add(lampGroup);
+  }
+
+  createTrafficLight(parent, x, z, yaw = 0) {
+    if (!modelLibrary.has('prop_trafficlight')) return;
+    const inst = modelLibrary.instance('prop_trafficlight', { height: 5.2, yaw });
+    if (!inst) return;
+    inst.position.set(x, 0.25, z);
+    parent.add(inst);
+  }
+
+  createStopSign(parent, x, z, yaw = 0) {
+    if (!modelLibrary.has('prop_sign_stop')) return;
+    const inst = modelLibrary.instance('prop_sign_stop', { height: 2.6, yaw });
+    if (!inst) return;
+    inst.position.set(x, 0.25, z);
+    parent.add(inst);
   }
 
   createTree(parent, x, z) {
@@ -671,10 +964,12 @@ export class CityBuilder {
     parent.add(tree);
 
     // Explicit collider strictly at (x, z)
-    this.colliders.push(new THREE.Box3(
+    const treeBox = new THREE.Box3(
       new THREE.Vector3(x - 0.45, 0, z - 0.45),
       new THREE.Vector3(x + 0.45, 4.5, z + 0.45)
-    ));
+    );
+    treeBox.isTree = true;
+    this.colliders.push(treeBox);
   }
 
   createHydrant(parent, x, z) {

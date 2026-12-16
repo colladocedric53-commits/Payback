@@ -66,18 +66,26 @@ You can download the compiled Android APK directly from GitHub Actions without i
 - **Realistic Siren Falloff:** Sirens use quadratic distance attenuation and are inaudible beyond 42 meters.
 - **Fair Wanted System:** Firing into empty air or punching does **not** grant random wanted stars. Wanted stars are only earned by committing crimes (hitting NPCs/cops, carjacking, causing explosions).
 
+### 🏙️ Real Free 3D Models (CC0)
+- **8 Unique Building Models:** Residential blocks, commercial mid-rises, and industrial buildings now use detailed Quaternius CC0 models with random rotation and layout per block, alongside three procedural downtown skyscraper designs (classic tower, stepped art-deco setback, twin towers with skybridge).
+- **5 Detailed Car Models:** Sedan, sports coupe, taxi (with roof sign) and muscle wagon use textured low-poly car models with spinning wheels; trucks and police cruisers keep their specialized procedural builds.
+- **Rigged Character Models:** 32 pedestrians use animated rigged Quaternius characters (casual men & women, punk) with real bone-based walk and panic animations; police officers use a rigged SWAT model with an aiming pose.
+- **3D Street Furniture:** Model streetlights, traffic lights, and stop signs line the sidewalks and intersections.
+- **Zero-Break Fallback:** Every entity keeps its procedural mesh and swaps to the 3D model the moment assets finish loading, so the game always works.
+
 ### ⛅ Realistic Sky & Sound Design
 - **Atmospheric Sky & Drifting Clouds:** Atmospheric blue zenith fading into warm horizon haze, with 3D volumetric fluffy clouds floating across the sky.
 - **High-Fidelity Audio:**
-  - Multi-harmonic engine with simulated gear shifts and nitro boost.
-  - Realistic footsteps on pavement corresponding to walking and sprinting speed.
-  - Punch and blunt impact sounds.
-  - Heavy, distinct gunshots with sub-bass kick and mechanical slide clicks.
+  - Master audio bus with a limiter compressor and procedural city reverb (echo tails on gunshots and explosions).
+  - Multi-harmonic engine with combustion noise grit, filter "chug" wobble, simulated gear shifts and nitro boost.
+  - Layered gunshots with per-shot pitch variation: pistol snap, shotgun boom with pump, sniper crack with canyon echo, minigun buzz.
+  - Alternating left/right panned footsteps with surface variation.
+  - LFO-wobbled tire screech, dual-tone horn with detune shimmer, varied panic screams, debris-crackle explosions.
 
 ### 📱 Compact, Overlap-Free Mobile HUD
-- **Slim Health & Armor Status:** Streamlined top-left HUD (HP and Armor meters, Cash, Wanted Stars).
-- **Crisp Minimap Radar:** 86px circular glassmorphism radar in top-right with compass reticle, civilian cars (blue), police (red), airplanes (cyan), and player heading.
-- **Clean Display:** Screen-bottom banners removed for an unobstructed view on 19:9 screens like the Oppo A5s.
+- **Health Bar Beside the Map:** Slim HP and Armor meters (plus Cash and Wanted Stars) sit in a compact panel directly beside the minimap — no more overlap on small screens.
+- **Crisp Minimap Radar:** 70px circular glassmorphism radar with compass reticle, civilian cars (blue), police (red), airplanes (cyan), and player heading.
+- **Left Weapon Cluster:** Weapon badge and speedometer moved to the top-left so the top strip stays clean on 19:9 screens like the Oppo A5s.
 
 ---
 
