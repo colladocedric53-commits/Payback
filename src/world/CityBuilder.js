@@ -7,20 +7,20 @@ export class CityBuilder {
     this.buildings = [];
     this.roads = [];
     this.spawnPoints = {
-      player: new THREE.Vector3(0, 1.5, 4),
+      player: new THREE.Vector3(0, 0, 0), // Centered on clear open road
       cars: [],
       airplanes: [],
       npcs: [],
       police: []
     };
 
-    // City Dimensions
-    this.citySize = 640; // 640 x 640 meters
-    this.blockSize = 80;
-    this.roadWidth = 16;
-    this.sidewalkWidth = 3.5;
+    // City Dimensions (Expanded to 1000m x 1000m)
+    this.citySize = 1000;
+    this.blockSize = 100;
+    this.roadWidth = 20;
+    this.lotSize = 80; // 100 - 20 = 80m
 
-    // Road lanes for traffic navigation
+    // Traffic and Pedestrian Waypoints
     this.trafficWaypoints = [];
     this.sidewalkWaypoints = [];
 
@@ -30,83 +30,161 @@ export class CityBuilder {
   }
 
   initProceduralTextures() {
-    // 1. Building Windows Texture
+    // 1. Skyscraper Windows Texture (High detail)
     const winCanvas = document.createElement('canvas');
     winCanvas.width = 256;
     winCanvas.height = 512;
     const ctx = winCanvas.getContext('2d');
-    ctx.fillStyle = '#222831';
+    ctx.fillStyle = '#181e28';
     ctx.fillRect(0, 0, 256, 512);
 
-    for (let y = 16; y < 512; y += 32) {
-      for (let x = 16; x < 256; x += 32) {
-        const isLit = Math.random() > 0.45;
-        ctx.fillStyle = isLit ? (Math.random() > 0.3 ? '#f9ed69' : '#00adb5') : '#11141a';
-        ctx.fillRect(x, y, 18, 20);
-        ctx.fillStyle = '#11141a';
-        ctx.strokeRect(x, y, 18, 20);
+    for (let y = 12; y < 512; y += 28) {
+      for (let x = 12; x < 256; x += 28) {
+        const isLit = Math.random() > 0.4;
+        ctx.fillStyle = isLit ? (Math.random() > 0.35 ? '#fff275' : '#4deeea') : '#0b0f16';
+        ctx.fillRect(x, y, 16, 18);
+        ctx.fillStyle = '#06080d';
+        ctx.strokeRect(x, y, 16, 18);
       }
     }
     const windowTex = new THREE.CanvasTexture(winCanvas);
     windowTex.wrapS = THREE.RepeatWrapping;
     windowTex.wrapT = THREE.RepeatWrapping;
 
-    // 2. Road Texture (Asphalt with yellow dashed centerline)
+    // 2. Commercial / Retail Storefront Texture
+    const shopCanvas = document.createElement('canvas');
+    shopCanvas.width = 256;
+    shopCanvas.height = 256;
+    const sCtx = shopCanvas.getContext('2d');
+    sCtx.fillStyle = '#c5a059';
+    sCtx.fillRect(0, 0, 256, 256);
+    // Lower storefront windows
+    sCtx.fillStyle = '#0a192f';
+    sCtx.fillRect(16, 140, 224, 100);
+    sCtx.fillStyle = '#e6af2e';
+    sCtx.fillRect(16, 120, 224, 20); // Store Awning
+    const shopTex = new THREE.CanvasTexture(shopCanvas);
+    shopTex.wrapS = THREE.RepeatWrapping;
+    shopTex.wrapT = THREE.RepeatWrapping;
+
+    // 3. Road Texture (Longitudinal: stripes along length)
     const roadCanvas = document.createElement('canvas');
     roadCanvas.width = 256;
     roadCanvas.height = 256;
     const rCtx = roadCanvas.getContext('2d');
-    rCtx.fillStyle = '#2b2e38'; // Dark asphalt
+    rCtx.fillStyle = '#22252c';
     rCtx.fillRect(0, 0, 256, 256);
 
-    // Yellow dashed center line
-    rCtx.strokeStyle = '#f4c542';
-    rCtx.lineWidth = 8;
-    rCtx.setLineDash([32, 24]);
+    // Double yellow center divider
+    rCtx.strokeStyle = '#f5b041';
+    rCtx.lineWidth = 4;
+    rCtx.setLineDash([28, 20]);
     rCtx.beginPath();
-    rCtx.moveTo(128, 0);
-    rCtx.lineTo(128, 256);
+    rCtx.moveTo(125, 0); rCtx.lineTo(125, 256);
+    rCtx.moveTo(131, 0); rCtx.lineTo(131, 256);
     rCtx.stroke();
 
-    // White outer edge lines
-    rCtx.setLineDash([]);
-    rCtx.strokeStyle = '#ffffff';
-    rCtx.lineWidth = 4;
+    // White dashed lane dividers (4 lanes total)
+    rCtx.strokeStyle = '#f0f3f4';
+    rCtx.lineWidth = 3;
+    rCtx.setLineDash([20, 24]);
     rCtx.beginPath();
-    rCtx.moveTo(14, 0);
-    rCtx.lineTo(14, 256);
-    rCtx.moveTo(242, 0);
-    rCtx.lineTo(242, 256);
+    rCtx.moveTo(64, 0); rCtx.lineTo(64, 256);
+    rCtx.moveTo(192, 0); rCtx.lineTo(192, 256);
+    rCtx.stroke();
+
+    // Outer solid curb lines
+    rCtx.setLineDash([]);
+    rCtx.lineWidth = 5;
+    rCtx.beginPath();
+    rCtx.moveTo(8, 0); rCtx.lineTo(8, 256);
+    rCtx.moveTo(248, 0); rCtx.lineTo(248, 256);
     rCtx.stroke();
 
     const roadTex = new THREE.CanvasTexture(roadCanvas);
     roadTex.wrapS = THREE.RepeatWrapping;
     roadTex.wrapT = THREE.RepeatWrapping;
 
-    // 3. Runway Texture
+    // 4. Horizontal Road Texture (Rotated 90 deg so stripes run along X axis)
+    const roadHCanvas = document.createElement('canvas');
+    roadHCanvas.width = 256;
+    roadHCanvas.height = 256;
+    const rhCtx = roadHCanvas.getContext('2d');
+    rhCtx.fillStyle = '#22252c';
+    rhCtx.fillRect(0, 0, 256, 256);
+
+    rhCtx.strokeStyle = '#f5b041';
+    rhCtx.lineWidth = 4;
+    rhCtx.setLineDash([28, 20]);
+    rhCtx.beginPath();
+    rhCtx.moveTo(0, 125); rhCtx.lineTo(256, 125);
+    rhCtx.moveTo(0, 131); rhCtx.lineTo(256, 131);
+    rhCtx.stroke();
+
+    rhCtx.strokeStyle = '#f0f3f4';
+    rhCtx.lineWidth = 3;
+    rhCtx.setLineDash([20, 24]);
+    rhCtx.beginPath();
+    rhCtx.moveTo(0, 64); rhCtx.lineTo(256, 64);
+    rhCtx.moveTo(0, 192); rhCtx.lineTo(256, 192);
+    rhCtx.stroke();
+
+    rhCtx.setLineDash([]);
+    rhCtx.lineWidth = 5;
+    rhCtx.beginPath();
+    rhCtx.moveTo(0, 8); rhCtx.lineTo(256, 8);
+    rhCtx.moveTo(0, 248); rhCtx.lineTo(256, 248);
+    rhCtx.stroke();
+
+    const roadHTex = new THREE.CanvasTexture(roadHCanvas);
+    roadHTex.wrapS = THREE.RepeatWrapping;
+    roadHTex.wrapT = THREE.RepeatWrapping;
+
+    // 5. Intersection Texture (Zebra crosswalks on all 4 borders)
+    const intCanvas = document.createElement('canvas');
+    intCanvas.width = 256;
+    intCanvas.height = 256;
+    const iCtx = intCanvas.getContext('2d');
+    iCtx.fillStyle = '#22252c';
+    iCtx.fillRect(0, 0, 256, 256);
+
+    // Crosswalk zebra stripes
+    iCtx.fillStyle = '#ffffff';
+    for (let p = 20; p < 240; p += 24) {
+      iCtx.fillRect(p, 6, 14, 28);   // North crosswalk
+      iCtx.fillRect(p, 222, 14, 28); // South crosswalk
+      iCtx.fillRect(6, p, 28, 14);   // West crosswalk
+      iCtx.fillRect(222, p, 28, 14); // East crosswalk
+    }
+    const intTex = new THREE.CanvasTexture(intCanvas);
+
+    // 6. Airport Runway Texture
     const runwayCanvas = document.createElement('canvas');
     runwayCanvas.width = 256;
     runwayCanvas.height = 512;
     const rwCtx = runwayCanvas.getContext('2d');
-    rwCtx.fillStyle = '#1e2026';
+    rwCtx.fillStyle = '#1c1e24';
     rwCtx.fillRect(0, 0, 256, 512);
 
-    // Center dash
     rwCtx.strokeStyle = '#ffffff';
     rwCtx.lineWidth = 10;
-    rwCtx.setLineDash([48, 32]);
+    rwCtx.setLineDash([48, 36]);
     rwCtx.beginPath();
-    rwCtx.moveTo(128, 0);
-    rwCtx.lineTo(128, 512);
+    rwCtx.moveTo(128, 0); rwCtx.lineTo(128, 512);
     rwCtx.stroke();
 
-    // Threshold stripes
+    // Threshold markings
     rwCtx.setLineDash([]);
     rwCtx.fillStyle = '#ffffff';
-    for (let i = 24; i < 232; i += 24) {
-      rwCtx.fillRect(i, 20, 12, 60);
-      rwCtx.fillRect(i, 432, 12, 60);
+    for (let i = 20; i < 240; i += 22) {
+      rwCtx.fillRect(i, 16, 12, 65);
+      rwCtx.fillRect(i, 431, 12, 65);
     }
+    // "09" and "27" runway numbers
+    rwCtx.font = 'bold 36px monospace';
+    rwCtx.textAlign = 'center';
+    rwCtx.fillText('09', 128, 125);
+    rwCtx.fillText('27', 128, 410);
 
     const runwayTex = new THREE.CanvasTexture(runwayCanvas);
     runwayTex.wrapS = THREE.RepeatWrapping;
@@ -115,22 +193,27 @@ export class CityBuilder {
     // Materials
     this.materials = {
       window: new THREE.MeshLambertMaterial({ map: windowTex }),
+      shop: new THREE.MeshLambertMaterial({ map: shopTex }),
       concrete: new THREE.MeshLambertMaterial({ color: 0x8a939e }),
       glassTower: new THREE.MeshStandardMaterial({
-        color: 0x1a2634,
-        roughness: 0.15,
+        color: 0x1a334d,
+        roughness: 0.1,
         metalness: 0.85
       }),
-      darkRoof: new THREE.MeshLambertMaterial({ color: 0x22242a }),
-      road: new THREE.MeshLambertMaterial({ map: roadTex }),
+      darkRoof: new THREE.MeshLambertMaterial({ color: 0x1b1d22 }),
+      roadV: new THREE.MeshLambertMaterial({ map: roadTex }),
+      roadH: new THREE.MeshLambertMaterial({ map: roadHTex }),
+      intersection: new THREE.MeshLambertMaterial({ map: intTex }),
       runway: new THREE.MeshLambertMaterial({ map: runwayTex }),
-      sidewalk: new THREE.MeshLambertMaterial({ color: 0xa4abb5 }),
-      grass: new THREE.MeshLambertMaterial({ color: 0x476930 }),
-      curb: new THREE.MeshLambertMaterial({ color: 0x5a6069 }),
-      treeFoliage: new THREE.MeshLambertMaterial({ color: 0x2d6a2e }),
-      treeTrunk: new THREE.MeshLambertMaterial({ color: 0x5c4033 }),
-      lampPole: new THREE.MeshLambertMaterial({ color: 0x333940 }),
-      lampLight: new THREE.MeshBasicMaterial({ color: 0xfff3a0 })
+      sidewalk: new THREE.MeshLambertMaterial({ color: 0x9aa2ac }),
+      grass: new THREE.MeshLambertMaterial({ color: 0x3d6628 }),
+      treeFoliage: new THREE.MeshLambertMaterial({ color: 0x245a27 }),
+      treeTrunk: new THREE.MeshLambertMaterial({ color: 0x4d3319 }),
+      lampPole: new THREE.MeshLambertMaterial({ color: 0x2b303a }),
+      lampLight: new THREE.MeshBasicMaterial({ color: 0xfff099 }),
+      neonRed: new THREE.MeshBasicMaterial({ color: 0xff1744 }),
+      neonBlue: new THREE.MeshBasicMaterial({ color: 0x00e5ff }),
+      neonGold: new THREE.MeshBasicMaterial({ color: 0xffd700 })
     };
   }
 
@@ -138,38 +221,36 @@ export class CityBuilder {
     const group = new THREE.Group();
     group.name = 'City';
 
-    // Base Terrain (Grass/Ground)
-    const groundGeo = new THREE.PlaneGeometry(this.citySize + 100, this.citySize + 100);
+    // Base Terrain Ground
+    const groundGeo = new THREE.PlaneGeometry(this.citySize + 200, this.citySize + 200);
     const ground = new THREE.Mesh(groundGeo, this.materials.grass);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.05;
     ground.receiveShadow = true;
     group.add(ground);
 
-    // Build Perimeter Ocean/Water or Fence
+    // City Perimeter Ocean & Barrier
     this.buildPerimeter(group);
 
-    // Grid Coordinates
+    // Build Road Network (Strictly aligned on road coordinates)
+    this.buildRoads(group);
+
+    // Build Blocks (Strictly centered on block coordinates, NEVER on roads)
     const half = this.citySize / 2;
 
-    for (let x = -half + this.blockSize / 2; x < half; x += this.blockSize) {
-      for (let z = -half + this.blockSize / 2; z < half; z += this.blockSize) {
-        // Dedicate the South-West sector to Airport
-        const isAirport = x <= -120 && z >= 40;
+    for (let bx = -half + this.blockSize / 2; bx < half; bx += this.blockSize) {
+      for (let bz = -half + this.blockSize / 2; bz < half; bz += this.blockSize) {
+        // Dedicate the South-West Sector to the International Airport
+        // (bx <= -150 and bz >= 150)
+        const isAirport = bx <= -150 && bz >= 150;
         if (isAirport) continue;
 
-        this.buildCityBlock(group, x, z);
+        this.buildCityBlock(group, bx, bz);
       }
     }
 
-    // Build Airport
+    // Build Expanded Airport
     this.buildAirport(group);
-
-    // Build Road Network
-    this.buildRoads(group);
-
-    // Build Street Props (Streetlights, Trees, Hydrants)
-    this.buildStreetProps(group);
 
     this.scene.add(group);
     return group;
@@ -177,17 +258,21 @@ export class CityBuilder {
 
   buildPerimeter(parent) {
     const size = this.citySize;
-    const borderThickness = 12;
-    const height = 4;
-    const borderMat = new THREE.MeshLambertMaterial({ color: 0x333b42 });
+    const borderThickness = 16;
+    const height = 5;
+    const borderMat = new THREE.MeshLambertMaterial({ color: 0x2b303a });
 
     const createWall = (w, d, px, pz) => {
       const geo = new THREE.BoxGeometry(w, height, d);
       const mesh = new THREE.Mesh(geo, borderMat);
       mesh.position.set(px, height / 2, pz);
       parent.add(mesh);
-      mesh.updateMatrixWorld(true);
-      this.colliders.push(new THREE.Box3().setFromObject(mesh));
+
+      // Explicit collider
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(px - w / 2, 0, pz - d / 2),
+        new THREE.Vector3(px + w / 2, height, pz + d / 2)
+      ));
     };
 
     createWall(size + borderThickness * 2, borderThickness, 0, size / 2 + borderThickness / 2);
@@ -196,48 +281,127 @@ export class CityBuilder {
     createWall(borderThickness, size, -size / 2 - borderThickness / 2, 0);
   }
 
-  buildCityBlock(parent, centerX, centerZ) {
-    const lotSize = this.blockSize - this.roadWidth; // 64m
-    const sidewalkSize = lotSize;
+  buildRoads(parent) {
+    const half = this.citySize / 2;
 
-    // Sidewalk Base
-    const swGeo = new THREE.BoxGeometry(sidewalkSize, 0.35, sidewalkSize);
-    const swMesh = new THREE.Mesh(swGeo, this.materials.sidewalk);
-    swMesh.position.set(centerX, 0.175, centerZ);
-    swMesh.receiveShadow = true;
-    parent.add(swMesh);
+    // Road grid lines run at multiples of blockSize: -400, -300, -200, -100, 0, 100, 200, 300, 400
+    for (let r = -half + this.blockSize; r < half; r += this.blockSize) {
+      // 1. Horizontal Road (runs along X, centered at z = r)
+      const hGeo = new THREE.PlaneGeometry(this.citySize, this.roadWidth);
+      const hMat = this.materials.roadH.clone();
+      hMat.map = this.materials.roadH.map.clone();
+      hMat.map.repeat.set(this.citySize / 20, 1);
+      const hRoad = new THREE.Mesh(hGeo, hMat);
+      hRoad.rotation.x = -Math.PI / 2;
+      hRoad.position.set(0, 0.02, r);
+      hRoad.receiveShadow = true;
+      parent.add(hRoad);
 
-    // Sidewalk navigation waypoints (for pedestrian wandering)
-    const offset = sidewalkSize / 2 - 1.2;
-    this.sidewalkWaypoints.push(
-      new THREE.Vector3(centerX - offset, 0.35, centerZ - offset),
-      new THREE.Vector3(centerX + offset, 0.35, centerZ - offset),
-      new THREE.Vector3(centerX + offset, 0.35, centerZ + offset),
-      new THREE.Vector3(centerX - offset, 0.35, centerZ + offset)
-    );
+      // 2. Vertical Road (runs along Z, centered at x = r)
+      const vGeo = new THREE.PlaneGeometry(this.roadWidth, this.citySize);
+      const vMat = this.materials.roadV.clone();
+      vMat.map = this.materials.roadV.map.clone();
+      vMat.map.repeat.set(1, this.citySize / 20);
+      const vRoad = new THREE.Mesh(vGeo, vMat);
+      vRoad.rotation.x = -Math.PI / 2;
+      vRoad.position.set(r, 0.02, 0);
+      vRoad.receiveShadow = true;
+      parent.add(vRoad);
 
-    const distFromCenter = Math.sqrt(centerX * centerX + centerZ * centerZ);
+      // 3. Traffic Waypoints along road lanes (East-West & North-South)
+      const laneOffset = 5.0; // Left and Right lanes
+      for (let p = -half + 50; p < half - 50; p += 100) {
+        // Horizontal road lanes
+        this.trafficWaypoints.push({
+          pos: new THREE.Vector3(p, 0.2, r + laneOffset),
+          dir: new THREE.Vector3(1, 0, 0)
+        });
+        this.trafficWaypoints.push({
+          pos: new THREE.Vector3(p, 0.2, r - laneOffset),
+          dir: new THREE.Vector3(-1, 0, 0)
+        });
 
-    if (distFromCenter < 140) {
-      // Skyscraper Block
-      this.buildSkyscraper(parent, centerX, centerZ, lotSize - 8);
-    } else if (centerX > 100) {
-      // Industrial Zone
-      this.buildIndustrialBlock(parent, centerX, centerZ, lotSize - 8);
-    } else {
-      // Commercial / Residential
-      this.buildMidRiseBlock(parent, centerX, centerZ, lotSize - 8);
+        // Vertical road lanes
+        this.trafficWaypoints.push({
+          pos: new THREE.Vector3(r + laneOffset, 0.2, p),
+          dir: new THREE.Vector3(0, 0, 1)
+        });
+        this.trafficWaypoints.push({
+          pos: new THREE.Vector3(r - laneOffset, 0.2, p),
+          dir: new THREE.Vector3(0, 0, -1)
+        });
+      }
+
+      // 4. Intersections at every grid junction (rX, rZ)
+      for (let c = -half + this.blockSize; c < half; c += this.blockSize) {
+        const intGeo = new THREE.PlaneGeometry(this.roadWidth, this.roadWidth);
+        const intMesh = new THREE.Mesh(intGeo, this.materials.intersection);
+        intMesh.rotation.x = -Math.PI / 2;
+        intMesh.position.set(c, 0.03, r);
+        intMesh.receiveShadow = true;
+        parent.add(intMesh);
+      }
     }
   }
 
-  buildSkyscraper(parent, x, z, size) {
-    const height = 45 + Math.random() * 45;
+  buildCityBlock(parent, bx, bz) {
+    // Each block is lotSize x lotSize (80m x 80m), centered at (bx, bz)
+    // Sidewalk Base
+    const swGeo = new THREE.BoxGeometry(this.lotSize, 0.25, this.lotSize);
+    const swMesh = new THREE.Mesh(swGeo, this.materials.sidewalk);
+    swMesh.position.set(bx, 0.125, bz);
+    swMesh.receiveShadow = true;
+    parent.add(swMesh);
+
+    // Pedestrian Navigation Waypoints (along sidewalk edges)
+    const swEdge = this.lotSize / 2 - 2.5;
+    this.sidewalkWaypoints.push(
+      new THREE.Vector3(bx - swEdge, 0.25, bz - swEdge),
+      new THREE.Vector3(bx + swEdge, 0.25, bz - swEdge),
+      new THREE.Vector3(bx + swEdge, 0.25, bz + swEdge),
+      new THREE.Vector3(bx - swEdge, 0.25, bz + swEdge)
+    );
+
+    // Sidewalk Props: Trees and Street Lamps strictly positioned on the sidewalk
+    // (distance 36m from block center, leaving 4m sidewalk border clear of roads!)
+    const propDist = this.lotSize / 2 - 3.2;
+
+    this.createStreetLamp(parent, bx - propDist, bz - propDist);
+    this.createStreetLamp(parent, bx + propDist, bz + propDist);
+
+    this.createTree(parent, bx + propDist, bz - propDist);
+    this.createTree(parent, bx - propDist, bz + propDist);
+
+    if (Math.random() > 0.5) {
+      this.createHydrant(parent, bx - propDist, bz);
+    }
+
+    // Determine district architecture based on distance from center
+    const distFromCenter = Math.hypot(bx, bz);
+
+    if (distFromCenter < 180) {
+      // 1. Downtown Financial District: Mega Glass & Steel Skyscrapers
+      this.buildSkyscraperBlock(parent, bx, bz);
+    } else if (bx > 120 && bz < -100) {
+      // 2. Industrial District: Warehouses, Fuel Tanks & Shipping Containers
+      this.buildIndustrialBlock(parent, bx, bz);
+    } else if (bz < -120) {
+      // 3. Midtown Commercial: Shopping Malls, Theaters & Neon Stores
+      this.buildCommercialBlock(parent, bx, bz);
+    } else {
+      // 4. Residential Suburbs: Luxury Apartments & Villas
+      this.buildResidentialBlock(parent, bx, bz);
+    }
+  }
+
+  buildSkyscraperBlock(parent, bx, bz) {
+    const size = this.lotSize - 16; // 64m footprint
+    const height = 55 + Math.random() * 55; // 55m to 110m high!
+
     const towerGeo = new THREE.BoxGeometry(size, height, size);
-    
     const winMat = this.materials.window.clone();
     winMat.map = this.materials.window.map.clone();
     winMat.map.repeat.set(size / 8, height / 10);
-    winMat.map.needsUpdate = true;
 
     const materials = [
       winMat, winMat,
@@ -246,272 +410,245 @@ export class CityBuilder {
     ];
 
     const tower = new THREE.Mesh(towerGeo, materials);
-    tower.position.set(x, height / 2 + 0.35, z);
+    tower.position.set(bx, height / 2 + 0.25, bz);
     tower.castShadow = true;
     tower.receiveShadow = true;
     parent.add(tower);
-    tower.updateMatrixWorld(true);
 
-    // Helipad or rooftop unit
-    const roofUnitHeight = 4;
-    const roofGeo = new THREE.BoxGeometry(size * 0.4, roofUnitHeight, size * 0.4);
+    // Helipad Roof or HVAC Units
+    const roofGeo = new THREE.BoxGeometry(size * 0.45, 4, size * 0.45);
     const roofMesh = new THREE.Mesh(roofGeo, this.materials.concrete);
-    roofMesh.position.set(x, height + roofUnitHeight / 2 + 0.35, z);
+    roofMesh.position.set(bx, height + 2.25, bz);
     parent.add(roofMesh);
 
-    // Spire
-    if (height > 65) {
-      const spireGeo = new THREE.CylinderGeometry(0.3, 0.8, 12, 6);
-      const spireMesh = new THREE.Mesh(spireGeo, this.materials.lampPole);
-      spireMesh.position.set(x, height + roofUnitHeight + 6 + 0.35, z);
-      parent.add(spireMesh);
+    // Tall Antenna with flashing warning beacon
+    const spireGeo = new THREE.CylinderGeometry(0.3, 0.9, 16, 6);
+    const spire = new THREE.Mesh(spireGeo, this.materials.lampPole);
+    spire.position.set(bx, height + 12.25, bz);
+    parent.add(spire);
 
-      const beaconGeo = new THREE.SphereGeometry(0.6, 6, 6);
-      const beaconMesh = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff1100 }));
-      beaconMesh.position.set(x, height + roofUnitHeight + 12 + 0.35, z);
-      parent.add(beaconMesh);
-    }
+    const beaconGeo = new THREE.SphereGeometry(0.8, 6, 6);
+    const beacon = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+    beacon.position.set(bx, height + 20.25, bz);
+    parent.add(beacon);
 
-    this.colliders.push(new THREE.Box3().setFromObject(tower));
+    // Register Building Collider from y = 0
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(bx - size / 2, 0, bz - size / 2),
+      new THREE.Vector3(bx + size / 2, height + 4, bz + size / 2)
+    ));
     this.buildings.push(tower);
   }
 
-  buildMidRiseBlock(parent, x, z, size) {
-    const subSize = (size - 4) / 2;
+  buildCommercialBlock(parent, bx, bz) {
+    // 2 Mid-rise boutique buildings with neon signage & awnings
+    const subSize = (this.lotSize - 20) / 2; // 30m each
     const offsets = [
-      { dx: -subSize / 2 - 1, dz: -subSize / 2 - 1 },
-      { dx: subSize / 2 + 1, dz: subSize / 2 + 1 }
+      { dx: -subSize / 2 - 3, dz: -subSize / 2 - 3 },
+      { dx: subSize / 2 + 3, dz: subSize / 2 + 3 }
     ];
 
     offsets.forEach((off, idx) => {
-      const h = 18 + Math.random() * 22;
+      const h = 22 + Math.random() * 26;
       const bGeo = new THREE.BoxGeometry(subSize, h, subSize);
-      
-      const bColor = [0x9ea8b3, 0xbf8e72, 0xd4c2a5, 0x768fa3][idx % 4];
-      const mat = new THREE.MeshLambertMaterial({ color: bColor });
-
-      const bMesh = new THREE.Mesh(bGeo, mat);
-      bMesh.position.set(x + off.dx, h / 2 + 0.35, z + off.dz);
+      const bMesh = new THREE.Mesh(bGeo, this.materials.shop);
+      bMesh.position.set(bx + off.dx, h / 2 + 0.25, bz + off.dz);
       bMesh.castShadow = true;
-      bMesh.receiveShadow = true;
       parent.add(bMesh);
-      bMesh.updateMatrixWorld(true);
 
-      this.colliders.push(new THREE.Box3().setFromObject(bMesh));
+      // Rooftop Neon Billboard
+      const signGeo = new THREE.BoxGeometry(subSize * 0.7, 5, 0.8);
+      const neonMat = idx === 0 ? this.materials.neonRed : this.materials.neonBlue;
+      const sign = new THREE.Mesh(signGeo, neonMat);
+      sign.position.set(bx + off.dx, h + 3, bz + off.dz);
+      parent.add(sign);
+
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(bx + off.dx - subSize / 2, 0, bz + off.dz - subSize / 2),
+        new THREE.Vector3(bx + off.dx + subSize / 2, h + 6, bz + off.dz + subSize / 2)
+      ));
       this.buildings.push(bMesh);
     });
 
-    this.spawnPoints.cars.push(new THREE.Vector3(x + subSize / 2, 0.5, z - subSize / 2));
+    // Spawn parked car in driveway
+    this.spawnPoints.cars.push(new THREE.Vector3(bx + subSize / 2, 0.4, bz - subSize / 2));
   }
 
-  buildIndustrialBlock(parent, x, z, size) {
-    const h = 12 + Math.random() * 8;
-    const wGeo = new THREE.BoxGeometry(size, h, size * 0.7);
-    const wMat = new THREE.MeshLambertMaterial({ color: 0x54626f });
-    const warehouse = new THREE.Mesh(wGeo, wMat);
-    warehouse.position.set(x, h / 2 + 0.35, z);
-    warehouse.castShadow = true;
-    warehouse.receiveShadow = true;
-    parent.add(warehouse);
-    warehouse.updateMatrixWorld(true);
+  buildResidentialBlock(parent, bx, bz) {
+    // 4 Modern Apartments / Townhouses
+    const quadSize = 26;
+    const quads = [
+      { x: -16, z: -16 },
+      { x: 16, z: -16 },
+      { x: -16, z: 16 },
+      { x: 16, z: 16 }
+    ];
 
-    this.colliders.push(new THREE.Box3().setFromObject(warehouse));
-    this.buildings.push(warehouse);
+    const colors = [0xc48259, 0xd5c3a5, 0x8a9ba8, 0x937059];
 
-    const containerColors = [0xcc292b, 0x1f5c99, 0xd48817, 0x2e8540];
-    for (let i = 0; i < 3; i++) {
-      const cGeo = new THREE.BoxGeometry(6, 3, 14);
+    quads.forEach((q, idx) => {
+      const h = 14 + Math.random() * 12;
+      const bGeo = new THREE.BoxGeometry(quadSize, h, quadSize);
+      const bMat = new THREE.MeshLambertMaterial({ color: colors[idx % colors.length] });
+      const bMesh = new THREE.Mesh(bGeo, bMat);
+      bMesh.position.set(bx + q.x, h / 2 + 0.25, bz + q.z);
+      bMesh.castShadow = true;
+      parent.add(bMesh);
+
+      // Balcony trims
+      const balGeo = new THREE.BoxGeometry(quadSize * 0.6, 1.2, 2.5);
+      const bal = new THREE.Mesh(balGeo, this.materials.concrete);
+      bal.position.set(bx + q.x, h * 0.6, bz + q.z + quadSize / 2 + 1.2);
+      parent.add(bal);
+
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(bx + q.x - quadSize / 2, 0, bz + q.z - quadSize / 2),
+        new THREE.Vector3(bx + q.x + quadSize / 2, h + 2, bz + q.z + quadSize / 2)
+      ));
+      this.buildings.push(bMesh);
+    });
+  }
+
+  buildIndustrialBlock(parent, bx, bz) {
+    // Wide industrial warehouse
+    const wWidth = 68;
+    const wDepth = 42;
+    const h = 14;
+
+    const wGeo = new THREE.BoxGeometry(wWidth, h, wDepth);
+    const wMesh = new THREE.Mesh(wGeo, new THREE.MeshLambertMaterial({ color: 0x47525e }));
+    wMesh.position.set(bx, h / 2 + 0.25, bz);
+    wMesh.castShadow = true;
+    parent.add(wMesh);
+
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(bx - wWidth / 2, 0, bz - wDepth / 2),
+      new THREE.Vector3(bx + wWidth / 2, h, bz + wDepth / 2)
+    ));
+    this.buildings.push(wMesh);
+
+    // Stacks of Shipping Containers
+    const containerColors = [0xd32f2f, 0x1976d2, 0xfbc02d, 0x388e3c];
+    for (let i = 0; i < 4; i++) {
+      const cGeo = new THREE.BoxGeometry(7, 3.2, 16);
       const cMat = new THREE.MeshLambertMaterial({ color: containerColors[i % containerColors.length] });
       const cMesh = new THREE.Mesh(cGeo, cMat);
-      cMesh.position.set(x - size / 2 + 6 + i * 7, 1.5 + (i === 2 ? 3 : 0), z + size / 2 - 8);
+      cMesh.position.set(bx - 24 + i * 8, 1.6 + (i >= 2 ? 3.2 : 0), bz + 26);
       parent.add(cMesh);
-      cMesh.updateMatrixWorld(true);
-      this.colliders.push(new THREE.Box3().setFromObject(cMesh));
+
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(bx - 24 + i * 8 - 3.5, 0, bz + 26 - 8),
+        new THREE.Vector3(bx - 24 + i * 8 + 3.5, 8, bz + 26 + 8)
+      ));
     }
   }
 
   buildAirport(parent) {
-    const airportCenter = new THREE.Vector3(-210, 0, 170);
-    const airportWidth = 220;
-    const airportLength = 300;
+    // South-West International Airport (350m x 450m tarmac area)
+    const airportCenter = new THREE.Vector3(-300, 0, 300);
+    const airportWidth = 320;
+    const airportLength = 420;
 
-    // Airport Tarmac Ground
+    // Tarmac Ground
     const tarmacGeo = new THREE.PlaneGeometry(airportWidth, airportLength);
-    const tarmacMat = new THREE.MeshLambertMaterial({ color: 0x31343c });
+    const tarmacMat = new THREE.MeshLambertMaterial({ color: 0x272930 });
     const tarmac = new THREE.Mesh(tarmacGeo, tarmacMat);
     tarmac.rotation.x = -Math.PI / 2;
     tarmac.position.set(airportCenter.x, 0.05, airportCenter.z);
     tarmac.receiveShadow = true;
     parent.add(tarmac);
 
-    // Runway
-    const runwayGeo = new THREE.PlaneGeometry(32, 270);
+    // Long Runway (36m wide x 380m long)
+    const runwayGeo = new THREE.PlaneGeometry(38, 380);
     const runwayMat = this.materials.runway.clone();
     runwayMat.map = this.materials.runway.map.clone();
-    runwayMat.map.repeat.set(1, 10);
+    runwayMat.map.repeat.set(1, 14);
     const runway = new THREE.Mesh(runwayGeo, runwayMat);
     runway.rotation.x = -Math.PI / 2;
-    runway.position.set(airportCenter.x + 30, 0.08, airportCenter.z);
+    runway.position.set(airportCenter.x + 50, 0.08, airportCenter.z);
     runway.receiveShadow = true;
     parent.add(runway);
 
-    // Runway Lights
+    // Runway Edge Lights
     const rLamps = new THREE.Group();
-    for (let rz = -130; rz <= 130; rz += 20) {
-      const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      l1.position.set(airportCenter.x + 30 - 17, 0.2, airportCenter.z + rz);
+    for (let rz = -180; rz <= 180; rz += 25) {
+      const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      l1.position.set(airportCenter.x + 50 - 21, 0.2, airportCenter.z + rz);
       rLamps.add(l1);
 
-      const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      l2.position.set(airportCenter.x + 30 + 17, 0.2, airportCenter.z + rz);
+      const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      l2.position.set(airportCenter.x + 50 + 21, 0.2, airportCenter.z + rz);
       rLamps.add(l2);
     }
     parent.add(rLamps);
 
-    // Airport Terminal Building
-    const termGeo = new THREE.BoxGeometry(60, 14, 40);
+    // Airport Passenger Terminal
+    const termGeo = new THREE.BoxGeometry(85, 18, 55);
     const term = new THREE.Mesh(termGeo, this.materials.glassTower);
-    term.position.set(airportCenter.x - 50, 7, airportCenter.z - 80);
+    term.position.set(airportCenter.x - 70, 9, airportCenter.z - 110);
     term.castShadow = true;
     parent.add(term);
-    term.updateMatrixWorld(true);
-    this.colliders.push(new THREE.Box3().setFromObject(term));
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(airportCenter.x - 70 - 43, 0, airportCenter.z - 110 - 28),
+      new THREE.Vector3(airportCenter.x - 70 + 43, 20, airportCenter.z - 110 + 28)
+    ));
 
     // Control Tower
-    const towerPillarGeo = new THREE.CylinderGeometry(3.5, 4.5, 32, 12);
-    const towerPillar = new THREE.Mesh(towerPillarGeo, this.materials.concrete);
-    towerPillar.position.set(airportCenter.x - 70, 16, airportCenter.z - 30);
-    parent.add(towerPillar);
-    towerPillar.updateMatrixWorld(true);
+    const towerGeo = new THREE.CylinderGeometry(4.5, 6, 42, 12);
+    const tower = new THREE.Mesh(towerGeo, this.materials.concrete);
+    tower.position.set(airportCenter.x - 90, 21, airportCenter.z - 30);
+    parent.add(tower);
 
-    const cabGeo = new THREE.CylinderGeometry(7, 5, 6, 12);
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0x112233, roughness: 0.1, metalness: 0.9 });
-    const cab = new THREE.Mesh(cabGeo, cabMat);
-    cab.position.set(airportCenter.x - 70, 34, airportCenter.z - 30);
+    const cabGeo = new THREE.CylinderGeometry(9, 7, 8, 12);
+    const cab = new THREE.Mesh(cabGeo, this.materials.glassTower);
+    cab.position.set(airportCenter.x - 90, 44, airportCenter.z - 30);
     parent.add(cab);
 
-    this.colliders.push(new THREE.Box3().setFromObject(towerPillar));
+    this.colliders.push(new THREE.Box3(
+      new THREE.Vector3(airportCenter.x - 90 - 7, 0, airportCenter.z - 30 - 7),
+      new THREE.Vector3(airportCenter.x - 90 + 7, 50, airportCenter.z - 30 + 7)
+    ));
 
-    // Airport Hangar
-    const hangarGeo = new THREE.BoxGeometry(45, 16, 50);
-    const hangarMat = new THREE.MeshLambertMaterial({ color: 0x48525e });
-    const hangar = new THREE.Mesh(hangarGeo, hangarMat);
-    hangar.position.set(airportCenter.x - 55, 8, airportCenter.z + 50);
-    parent.add(hangar);
-    hangar.updateMatrixWorld(true);
-    this.colliders.push(new THREE.Box3().setFromObject(hangar));
+    // 2 Aircraft Hangars
+    [-50, 70].forEach((oz) => {
+      const hGeo = new THREE.BoxGeometry(60, 18, 55);
+      const hangar = new THREE.Mesh(hGeo, new THREE.MeshLambertMaterial({ color: 0x475569 }));
+      hangar.position.set(airportCenter.x - 70, 9, airportCenter.z + oz);
+      parent.add(hangar);
 
-    // Airplanes spawns
+      this.colliders.push(new THREE.Box3(
+        new THREE.Vector3(airportCenter.x - 70 - 30, 0, airportCenter.z + oz - 28),
+        new THREE.Vector3(airportCenter.x - 70 + 30, 20, airportCenter.z + oz + 28)
+      ));
+    });
+
+    // Parked Airplanes on Runway & Apron ready for takeoff!
     this.spawnPoints.airplanes.push(
-      new THREE.Vector3(airportCenter.x + 30, 0.8, airportCenter.z - 90),
-      new THREE.Vector3(airportCenter.x - 20, 0.8, airportCenter.z + 40)
+      new THREE.Vector3(airportCenter.x + 50, 0.8, airportCenter.z - 120), // Runway takeoff position
+      new THREE.Vector3(airportCenter.x - 15, 0.8, airportCenter.z + 10),   // Apron position
+      new THREE.Vector3(airportCenter.x - 15, 0.8, airportCenter.z + 90)   // Second hangar position
     );
 
+    // Fast sports cars at airport parking
     this.spawnPoints.cars.push(
-      new THREE.Vector3(airportCenter.x - 50, 0.5, airportCenter.z - 110)
+      new THREE.Vector3(airportCenter.x - 70, 0.4, airportCenter.z - 150)
     );
-  }
-
-  buildRoads(parent) {
-    const half = this.citySize / 2;
-    const roadMat = this.materials.road;
-
-    for (let coord = -half + this.blockSize; coord < half; coord += this.blockSize) {
-      // Horizontal Road
-      const hGeo = new THREE.PlaneGeometry(this.citySize, this.roadWidth);
-      const hMat = roadMat.clone();
-      hMat.map = roadMat.map.clone();
-      hMat.map.repeat.set(this.citySize / 16, 1);
-      const hRoad = new THREE.Mesh(hGeo, hMat);
-      hRoad.rotation.x = -Math.PI / 2;
-      hRoad.rotation.z = Math.PI / 2;
-      hRoad.position.set(0, 0.02, coord - this.roadWidth / 2);
-      hRoad.receiveShadow = true;
-      parent.add(hRoad);
-
-      // Vertical Road
-      const vGeo = new THREE.PlaneGeometry(this.roadWidth, this.citySize);
-      const vMat = roadMat.clone();
-      vMat.map = roadMat.map.clone();
-      vMat.map.repeat.set(1, this.citySize / 16);
-      const vRoad = new THREE.Mesh(vGeo, vMat);
-      vRoad.rotation.x = -Math.PI / 2;
-      vRoad.position.set(coord - this.roadWidth / 2, 0.02, 0);
-      vRoad.receiveShadow = true;
-      parent.add(vRoad);
-
-      const laneOffset = 4.0;
-      for (let p = -half + 40; p < half - 40; p += 80) {
-        this.trafficWaypoints.push({
-          pos: new THREE.Vector3(p, 0.2, (coord - this.roadWidth / 2) + laneOffset),
-          dir: new THREE.Vector3(1, 0, 0)
-        });
-        this.trafficWaypoints.push({
-          pos: new THREE.Vector3(p, 0.2, (coord - this.roadWidth / 2) - laneOffset),
-          dir: new THREE.Vector3(-1, 0, 0)
-        });
-
-        this.trafficWaypoints.push({
-          pos: new THREE.Vector3((coord - this.roadWidth / 2) + laneOffset, 0.2, p),
-          dir: new THREE.Vector3(0, 0, 1)
-        });
-        this.trafficWaypoints.push({
-          pos: new THREE.Vector3((coord - this.roadWidth / 2) - laneOffset, 0.2, p),
-          dir: new THREE.Vector3(0, 0, -1)
-        });
-      }
-    }
-  }
-
-  buildStreetProps(parent) {
-    const half = this.citySize / 2;
-
-    for (let x = -half + this.blockSize; x < half; x += this.blockSize) {
-      for (let z = -half + this.blockSize; z < half; z += this.blockSize) {
-        if (x <= -120 && z >= 40) continue;
-
-        const posX = x - this.roadWidth / 2;
-        const posZ = z - this.roadWidth / 2;
-
-        this.createStreetLamp(parent, posX - 9.5, posZ - 9.5);
-        this.createStreetLamp(parent, posX + 9.5, posZ + 9.5);
-
-        this.createTree(parent, posX + 9.5, posZ - 9.5);
-        this.createTree(parent, posX - 9.5, posZ + 9.5);
-
-        if (Math.random() > 0.5) {
-          this.createHydrant(parent, posX - 9.5, posZ - 12.0);
-        }
-
-        if (Math.random() > 0.4) {
-          this.spawnPoints.cars.push(new THREE.Vector3(posX + 4, 0.4, posZ + 20));
-        }
-
-        this.spawnPoints.npcs.push(
-          new THREE.Vector3(posX - 9.5, 0.4, posZ + 15),
-          new THREE.Vector3(posX + 9.5, 0.4, posZ - 15)
-        );
-      }
-    }
   }
 
   createStreetLamp(parent, x, z) {
     const lampGroup = new THREE.Group();
     lampGroup.position.set(x, 0, z);
 
-    const poleGeo = new THREE.CylinderGeometry(0.12, 0.18, 6.5, 6);
-    const pole = new THREE.Mesh(poleGeo, this.materials.lampPole);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.5, 6), this.materials.lampPole);
     pole.position.y = 3.25;
     lampGroup.add(pole);
 
-    const armGeo = new THREE.BoxGeometry(1.5, 0.12, 0.12);
-    const arm = new THREE.Mesh(armGeo, this.materials.lampPole);
-    arm.position.set(0.6, 6.4, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.12), this.materials.lampPole);
+    arm.position.set(0.65, 6.4, 0);
     lampGroup.add(arm);
 
-    const headGeo = new THREE.ConeGeometry(0.35, 0.35, 6);
-    const head = new THREE.Mesh(headGeo, this.materials.lampLight);
-    head.position.set(1.3, 6.2, 0);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.35, 6), this.materials.lampLight);
+    head.position.set(1.4, 6.2, 0);
     head.rotation.x = Math.PI;
     lampGroup.add(head);
 
@@ -522,25 +659,22 @@ export class CityBuilder {
     const tree = new THREE.Group();
     tree.position.set(x, 0, z);
 
-    const trunkGeo = new THREE.CylinderGeometry(0.25, 0.4, 4.5, 6);
-    const trunk = new THREE.Mesh(trunkGeo, this.materials.treeTrunk);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 4.5, 6), this.materials.treeTrunk);
     trunk.position.y = 2.25;
     tree.add(trunk);
 
-    const folGeo = new THREE.DodecahedronGeometry(2.4, 0);
-    const foliage = new THREE.Mesh(folGeo, this.materials.treeFoliage);
+    const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), this.materials.treeFoliage);
     foliage.position.y = 5.2;
     foliage.rotation.y = Math.random() * Math.PI;
     tree.add(foliage);
 
     parent.add(tree);
 
-    // Explicit world-space bounding box for tree trunk
-    const trunkBox = new THREE.Box3(
+    // Explicit collider strictly at (x, z)
+    this.colliders.push(new THREE.Box3(
       new THREE.Vector3(x - 0.45, 0, z - 0.45),
       new THREE.Vector3(x + 0.45, 4.5, z + 0.45)
-    );
-    this.colliders.push(trunkBox);
+    ));
   }
 
   createHydrant(parent, x, z) {
@@ -559,6 +693,7 @@ export class CityBuilder {
     parent.add(hyd);
   }
 
+  // Reliable 3D collision check against all buildings and static obstacles
   checkCollision(position, radius = 0.5) {
     const p = position;
     for (let i = 0; i < this.colliders.length; i++) {
@@ -568,8 +703,8 @@ export class CityBuilder {
         p.x <= box.max.x + radius &&
         p.z >= box.min.z - radius &&
         p.z <= box.max.z + radius &&
-        p.y >= box.min.y &&
-        p.y <= box.max.y + 1.0
+        p.y <= box.max.y + 0.5 &&
+        p.y >= box.min.y - 1.0 // Ensures player at ground level y=0 collides with buildings starting at y=0
       ) {
         return box;
       }

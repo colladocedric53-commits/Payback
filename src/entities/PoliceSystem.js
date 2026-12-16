@@ -10,37 +10,38 @@ export class PoliceSystem {
     this.policeCars = [];
     this.policeOfficers = [];
     this.maxPoliceCars = 4;
+    this.maxPoliceOfficers = 6;
     this.spawnTimer = 0;
   }
 
   update(dt, player, worldGame) {
     const wanted = player.wantedLevel;
 
-    // Siren sound management based on nearest police cruiser
+    // Siren audio falloff: only hearable if active police cruiser is within 42 meters
     let nearestDist = Infinity;
     this.policeCars.forEach((car) => {
-      const d = car.position.distanceTo(player.position);
-      if (d < nearestDist) nearestDist = d;
+      if (!car.isDestroyed && car.isPoliceChasing) {
+        const d = car.position.distanceTo(player.position);
+        if (d < nearestDist) nearestDist = d;
+      }
     });
 
-    if (wanted > 0 && nearestDist < 120) {
-      const distRatio = Math.max(0, 1.0 - nearestDist / 120);
-      soundManager.setSiren(true, distRatio);
+    if (wanted > 0 && nearestDist < 42.0) {
+      soundManager.setSiren(true, nearestDist);
     } else {
       soundManager.setSiren(false);
     }
 
-    // Police Dispatch Logic
+    // Police Cruiser Dispatch
     if (wanted > 0) {
       this.spawnTimer += dt;
-      const targetCars = Math.min(this.maxPoliceCars, Math.ceil(wanted * 0.8));
+      const targetCars = Math.min(this.maxPoliceCars, Math.max(1, Math.ceil(wanted * 0.8)));
 
-      if (this.policeCars.length < targetCars && this.spawnTimer > 3.0) {
+      if (this.policeCars.length < targetCars && this.spawnTimer > 3.5) {
         this.spawnTimer = 0;
         this.dispatchPoliceCruiser(player);
       }
     } else {
-      // Clear or disengage police if wanted level is 0
       this.policeCars.forEach((c) => (c.isPoliceChasing = false));
     }
 
@@ -49,7 +50,7 @@ export class PoliceSystem {
       const car = this.policeCars[i];
       car.targetPlayer = player;
       car.isPoliceChasing = wanted > 0;
-      car.update(dt);
+      car.update(dt, {}, worldGame);
 
       if (car.isDestroyed) {
         this.policeCars.splice(i, 1);
@@ -69,22 +70,22 @@ export class PoliceSystem {
   }
 
   dispatchPoliceCruiser(player) {
-    // Spawn cruiser around 60m away from player along a road
     const angle = Math.random() * Math.PI * 2;
+    // Spawn along road approx 65m away
     const spawnPos = player.position.clone().add(
-      new THREE.Vector3(Math.sin(angle) * 55, 0.4, Math.cos(angle) * 55)
+      new THREE.Vector3(Math.sin(angle) * 65, 0.4, Math.cos(angle) * 65)
     );
 
     const cruiser = new Vehicle(this.scene, this.city, 'police', spawnPos);
     cruiser.isPoliceChasing = true;
     cruiser.targetPlayer = player;
     this.policeCars.push(cruiser);
+  }
 
-    // Also spawn 1 armed police officer next to car if wanted >= 3
-    if (player.wantedLevel >= 3 && this.policeOfficers.length < 4) {
-      const cop = new PoliceOfficer(this.scene, this.city, spawnPos.clone().add(new THREE.Vector3(2, 0, 0)));
-      this.policeOfficers.push(cop);
-    }
+  spawnPoliceOfficer(position) {
+    if (this.policeOfficers.length >= this.maxPoliceOfficers) return;
+    const cop = new PoliceOfficer(this.scene, this.city, position);
+    this.policeOfficers.push(cop);
   }
 
   alertCrime(origin, severity = 1, player) {
@@ -99,17 +100,17 @@ export class PoliceOfficer {
 
     this.position = position.clone();
     this.rotation = 0;
-    this.speed = 5.5;
-    this.health = 70;
+    this.speed = 5.8;
+    this.health = 80;
     this.isDead = false;
     this.despawnTimer = 0;
 
     this.lastShotTime = 0;
-    this.fireRate = 1.0;
+    this.fireRate = 1.1;
     this.range = 35.0;
 
     this.walkCycle = 0;
-    this.radius = 0.45;
+    this.radius = 0.5;
 
     this.mesh = this.createOfficerMesh();
     this.mesh.position.copy(this.position);
@@ -119,61 +120,60 @@ export class PoliceOfficer {
   createOfficerMesh() {
     const group = new THREE.Group();
 
-    // Blue police uniform
-    const uniformMat = new THREE.MeshLambertMaterial({ color: 0x1b263b });
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xe0a880 });
-    const capMat = new THREE.MeshLambertMaterial({ color: 0x0d1b2a });
-    const badgeMat = new THREE.MeshBasicMaterial({ color: 0xf4d03f });
+    const uniformMat = new THREE.MeshLambertMaterial({ color: 0x1a2e40 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xdeb887 });
+    const capMat = new THREE.MeshLambertMaterial({ color: 0x0f1c28 });
+    const badgeMat = new THREE.MeshBasicMaterial({ color: 0xf1c40f });
 
     // Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.3), uniformMat);
-    torso.position.y = 1.15;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 0.32), uniformMat);
+    torso.position.y = 1.18;
     torso.castShadow = true;
     group.add(torso);
 
-    // Gold Police Badge on chest
+    // Gold Badge
     const badge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), badgeMat);
-    badge.position.set(0.14, 1.3, 0.16);
+    badge.position.set(0.15, 1.34, 0.17);
     group.add(badge);
 
     // Head
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.35, 0.32), skinMat);
-    head.position.y = 1.68;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.34), skinMat);
+    head.position.y = 1.72;
     head.castShadow = true;
     group.add(head);
 
     // Police Cap
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.42), capMat);
-    cap.position.set(0, 1.88, 0.04);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.44), capMat);
+    cap.position.set(0, 1.92, 0.04);
     group.add(cap);
 
     // Legs
-    const legGeo = new THREE.BoxGeometry(0.2, 0.65, 0.2);
-    legGeo.translate(0, -0.325, 0);
+    const legGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
+    legGeo.translate(0, -0.35, 0);
 
     this.leftLeg = new THREE.Mesh(legGeo, uniformMat);
-    this.leftLeg.position.set(-0.15, 0.8, 0);
+    this.leftLeg.position.set(-0.16, 0.82, 0);
     group.add(this.leftLeg);
 
     this.rightLeg = new THREE.Mesh(legGeo, uniformMat);
-    this.rightLeg.position.set(0.15, 0.8, 0);
+    this.rightLeg.position.set(0.16, 0.82, 0);
     group.add(this.rightLeg);
 
     // Arms
-    const armGeo = new THREE.BoxGeometry(0.16, 0.55, 0.16);
-    armGeo.translate(0, -0.275, 0);
+    const armGeo = new THREE.BoxGeometry(0.18, 0.6, 0.18);
+    armGeo.translate(0, -0.3, 0);
 
     this.leftArm = new THREE.Mesh(armGeo, uniformMat);
-    this.leftArm.position.set(-0.35, 1.45, 0);
+    this.leftArm.position.set(-0.38, 1.48, 0);
     group.add(this.leftArm);
 
     this.rightArm = new THREE.Mesh(armGeo, uniformMat);
-    this.rightArm.position.set(0.35, 1.45, 0);
+    this.rightArm.position.set(0.38, 1.48, 0);
     group.add(this.rightArm);
 
-    // Service Handgun
-    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.3), new THREE.MeshLambertMaterial({ color: 0x111111 }));
-    gun.position.set(0, -0.55, 0.15);
+    // Handgun
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.32), new THREE.MeshLambertMaterial({ color: 0x111111 }));
+    gun.position.set(0, -0.6, 0.16);
     this.rightArm.add(gun);
 
     return group;
@@ -188,37 +188,39 @@ export class PoliceOfficer {
     const toPlayer = player.position.clone().sub(this.position);
     const dist = toPlayer.length();
 
-    // Aim towards player
     this.rotation = Math.atan2(toPlayer.x, toPlayer.z);
 
-    // Approach player if too far
-    if (dist > 12.0) {
+    // Pursue player on foot if within search range
+    if (dist > 10.0 && dist < 120.0) {
       const forward = new THREE.Vector3(Math.sin(this.rotation), 0, Math.cos(this.rotation));
-      const nextPos = this.position.clone().addScaledVector(forward, this.speed * dt);
-      const col = this.city.checkCollision(nextPos, this.radius);
-      if (!col) this.position.copy(nextPos);
+      const nextX = this.position.x + forward.x * this.speed * dt;
+      const colX = this.city.checkCollision(new THREE.Vector3(nextX, 0, this.position.z), this.radius);
+      if (!colX) this.position.x = nextX;
 
-      // Walk animation
+      const nextZ = this.position.z + forward.z * this.speed * dt;
+      const colZ = this.city.checkCollision(new THREE.Vector3(this.position.x, 0, nextZ), this.radius);
+      if (!colZ) this.position.z = nextZ;
+
       this.walkCycle += dt * 12;
-      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.6;
-      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.6;
+      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.65;
+      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.65;
     } else {
       this.leftLeg.rotation.x = 0;
       this.rightLeg.rotation.x = 0;
     }
 
-    // Aim pose with pistol
+    // Aim pose
     this.rightArm.rotation.x = -Math.PI / 2;
 
-    // Shoot at player
+    // Fire weapon at player
     const now = performance.now() / 1000;
-    if (dist <= this.range && now - this.lastShotTime > this.fireRate) {
+    if (dist <= this.range && now - this.lastShotTime > this.fireRate && !player.isDead) {
       this.lastShotTime = now;
       soundManager.playGunshot('pistol');
 
       const shootDir = toPlayer.clone().normalize();
       const origin = this.position.clone().add(new THREE.Vector3(0, 1.4, 0));
-      worldGame.handleBulletShot(origin, shootDir, 16, this.range, this);
+      worldGame.handleBulletShot(origin, shootDir, 14, this.range, this);
     }
 
     this.mesh.position.copy(this.position);
@@ -247,11 +249,12 @@ export class PoliceOfficer {
     this.mesh.position.y = 0.2;
 
     if (worldGame?.npcManager) {
-      worldGame.npcManager.spawnCashPickup(this.position, 80);
+      worldGame.npcManager.spawnCashPickup(this.position, 100);
+      worldGame.npcManager.spawnAmmoPickup(this.position);
     }
 
     if (killer && killer.increaseWantedLevel) {
-      killer.increaseWantedLevel(2); // Killing police officer grants 2 wanted stars
+      killer.increaseWantedLevel(2); // Killing an officer grants 2 wanted stars
     }
   }
 }

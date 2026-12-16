@@ -12,42 +12,44 @@ export class Game {
   constructor() {
     this.container = document.body;
 
-    // Renderer
+    // High performance WebGLRenderer
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance'
     });
-    // Oppo A5s has 720x1520 display; clamp pixel ratio to 1.5 to guarantee solid 60 FPS
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.1;
     this.container.appendChild(this.renderer.domElement);
 
     // Scene & Fog
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x99ccff); // Sunny sky
-    this.scene.fog = new THREE.FogExp2(0x99ccff, 0.0035);
+    this.scene.background = new THREE.Color(0x87ceeb); // Sky blue
+    this.scene.fog = new THREE.FogExp2(0xb0d8f0, 0.0022); // Atmospheric horizon haze
 
-    // Camera
-    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 800);
+    // Camera setup
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 1200);
     this.cameraYaw = 0;
-    this.cameraPitch = 0.35;
-    this.cameraDistance = 9.0;
+    this.cameraPitch = 0.38;
+    this.cameraDistance = 8.5;
+    this.cameraViewMode = 0; // 0: Close Behind, 1: Far Behind, 2: Top-Down Isometric (Payback 2 classic)
     this.cameraTarget = new THREE.Vector3();
     this.screenShake = 0;
 
-    // Setup Lighting
+    // Setup Sky, Sun & Lighting
     this.setupLighting();
+    this.createSkyDomeAndClouds();
 
     // World & Entities
     this.city = new CityBuilder(this.scene);
     this.city.buildCity();
 
+    // Player starts safely in center of open street
     this.player = new Player(this.scene, this.city);
-    this.player.position.set(0, 0, 4);
+    this.player.position.set(0, 0, 0);
 
     this.vehicles = [];
     this.airplanes = [];
@@ -59,70 +61,114 @@ export class Game {
     // Projectiles & Particles
     this.rockets = [];
     this.bombs = [];
+    this.grenades = [];
     this.particles = [];
     this.tracers = [];
 
-    // Controls
+    // Mobile & Desktop Controls
     this.controls = new MobileControls(this);
 
-    // Timing
+    // Clock
     this.clock = new THREE.Clock();
 
-    // Resize handler
     window.addEventListener('resize', () => this.onWindowResize());
 
-    // Start loop
     this.animate();
   }
 
   setupLighting() {
-    // Ambient / Hemisphere Light
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.65);
-    hemiLight.position.set(0, 200, 0);
+    const hemiLight = new THREE.HemisphereLight(0xe8f4f8, 0x475569, 0.75);
+    hemiLight.position.set(0, 250, 0);
     this.scene.add(hemiLight);
 
-    // Main Sunlight
-    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 1.1);
-    this.sunLight.position.set(120, 180, 90);
+    this.sunLight = new THREE.DirectionalLight(0xfff8e7, 1.25);
+    this.sunLight.position.set(160, 240, 120);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 400;
-    const d = 80;
+    this.sunLight.shadow.camera.far = 500;
+    const d = 95;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
     this.scene.add(this.sunLight);
   }
 
-  spawnInitialVehicles() {
-    // Spawn sports cars, muscle cars, taxis, trucks on roads
-    const types = ['sports', 'muscle', 'taxi', 'truck', 'sedan'];
-    const carSpawns = this.city.spawnPoints.cars;
+  createSkyDomeAndClouds() {
+    // Beautiful Sky Hemisphere Dome
+    const skyGeo = new THREE.SphereGeometry(950, 16, 16);
+    const skyMat = new THREE.MeshBasicMaterial({
+      color: 0x64b5f6,
+      side: THREE.BackSide
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(skyDome);
 
-    carSpawns.forEach((spawn, idx) => {
-      const type = types[idx % types.length];
-      const car = new Vehicle(this.scene, this.city, type, spawn);
-      this.vehicles.push(car);
+    // Floating procedural clouds
+    this.clouds = new THREE.Group();
+    const cloudMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.88
     });
 
-    // Also spawn a fast sports car near player start
-    const playerSportsCar = new Vehicle(this.scene, this.city, 'sports', new THREE.Vector3(6, 0.4, 8));
+    for (let i = 0; i < 28; i++) {
+      const cloud = new THREE.Group();
+      const puffCount = 5 + Math.floor(Math.random() * 4);
+      for (let j = 0; j < puffCount; j++) {
+        const puff = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(12 + Math.random() * 10, 1),
+          cloudMat
+        );
+        puff.position.set(
+          (Math.random() - 0.5) * 36,
+          (Math.random() - 0.5) * 8,
+          (Math.random() - 0.5) * 24
+        );
+        cloud.add(puff);
+      }
+      cloud.position.set(
+        (Math.random() - 0.5) * 900,
+        140 + Math.random() * 40,
+        (Math.random() - 0.5) * 900
+      );
+      this.clouds.add(cloud);
+    }
+    this.scene.add(this.clouds);
+  }
+
+  spawnInitialVehicles() {
+    const types = ['sports', 'muscle', 'taxi', 'truck', 'sedan'];
+
+    // Spawn civilian cars on roads
+    for (let r = -300; r <= 300; r += 100) {
+      if (r === 0) continue;
+      const type = types[Math.abs(r / 100) % types.length];
+      const car = new Vehicle(this.scene, this.city, type, new THREE.Vector3(r, 0.4, 30));
+      this.vehicles.push(car);
+    }
+
+    // Fast sports car right next to player spawn
+    const playerSportsCar = new Vehicle(this.scene, this.city, 'sports', new THREE.Vector3(6, 0.4, 12));
     this.vehicles.push(playerSportsCar);
 
-    // Spawn Airplanes at Airport Runway
+    // Parked Airplanes at Airport Runway & Apron
     this.city.spawnPoints.airplanes.forEach((spawn) => {
       const plane = new Airplane(this.scene, this.city, spawn);
       this.airplanes.push(plane);
     });
   }
 
+  toggleCameraView() {
+    this.cameraViewMode = (this.cameraViewMode + 1) % 3;
+  }
+
   rotateCamera(deltaYaw, deltaPitch) {
     this.cameraYaw += deltaYaw;
-    this.cameraPitch = Math.max(0.1, Math.min(1.2, this.cameraPitch + deltaPitch));
+    this.cameraPitch = Math.max(0.12, Math.min(1.25, this.cameraPitch + deltaPitch));
   }
 
   onWindowResize() {
@@ -133,14 +179,13 @@ export class Game {
 
   toggleVehicleEntry() {
     if (this.player.state === 'in_car') {
-      // Exit Car
       const car = this.player.currentVehicle;
       car.isDrivenByPlayer = false;
       car.driver = null;
 
       this.player.state = 'on_foot';
       this.player.currentVehicle = null;
-      this.player.position.copy(car.position).add(new THREE.Vector3(2.2, 0, 0));
+      this.player.position.copy(car.position).add(new THREE.Vector3(2.4, 0, 0));
       this.player.velocity.set(0, 0, 0);
 
       soundManager.stopEngine();
@@ -148,23 +193,22 @@ export class Game {
     }
 
     if (this.player.state === 'in_plane') {
-      // Exit Airplane
       const plane = this.player.currentVehicle;
       plane.isPilotedByPlayer = false;
       plane.pilot = null;
 
       this.player.state = 'on_foot';
       this.player.currentVehicle = null;
-      this.player.position.copy(plane.position).add(new THREE.Vector3(3.5, 0, 0));
+      this.player.position.copy(plane.position).add(new THREE.Vector3(3.8, 0, 0));
       this.player.velocity.set(0, 0, 0);
 
       soundManager.stopEngine();
       return;
     }
 
-    // Try Enter Nearest Airplane
+    // Enter Airplane
     let nearestPlane = null;
-    let minDistP = 5.5;
+    let minDistP = 6.0;
     this.airplanes.forEach((plane) => {
       if (plane.isDestroyed) return;
       const d = this.player.position.distanceTo(plane.position);
@@ -179,13 +223,13 @@ export class Game {
       this.player.currentVehicle = nearestPlane;
       nearestPlane.isPilotedByPlayer = true;
       nearestPlane.pilot = this.player;
-      soundManager.playHorn(); // pilot ready chime
+      soundManager.playHorn();
       return;
     }
 
-    // Try Enter Nearest Car
+    // Enter Car
     let nearestCar = null;
-    let minDistC = 4.5;
+    let minDistC = 4.8;
     this.vehicles.forEach((car) => {
       if (car.isDestroyed) return;
       const d = this.player.position.distanceTo(car.position);
@@ -209,24 +253,68 @@ export class Game {
     soundManager.stopEngine();
   }
 
-  // Gunfire Alert: scares pedestrians and alerts police
-  triggerGunfireAlert(origin) {
-    this.npcManager.alertNearbyNPCs(origin, 30);
+  // Gunfire panic: alerts pedestrians ONLY (never awards unfair wanted stars!)
+  triggerGunfirePanic(origin) {
+    this.npcManager.alertNearbyNPCs(origin, 28);
+  }
 
-    // If firing weapon near police or repeatedly, gain wanted star
-    if (Math.random() > 0.4) {
-      this.policeSystem.alertCrime(origin, 1, this.player);
+  // Melee Attack (Fists or Baseball Bat)
+  handleMeleeHit(origin, direction, damage, range, attacker) {
+    let hitAnything = false;
+
+    // Check NPCs
+    this.npcManager.npcs.forEach((npc) => {
+      if (npc.isDead) return;
+      const d = npc.position.distanceTo(origin);
+      if (d <= range) {
+        const toNpc = npc.position.clone().sub(origin).normalize();
+        if (direction.dot(toNpc) > 0.4) {
+          npc.takeDamage(damage, attacker, this);
+          this.createBlood(npc.position.clone().add(new THREE.Vector3(0, 1.2, 0)));
+          soundManager.playMeleeHit();
+          hitAnything = true;
+        }
+      }
+    });
+
+    // Check Police
+    this.policeSystem.policeOfficers.forEach((cop) => {
+      if (cop.isDead) return;
+      const d = cop.position.distanceTo(origin);
+      if (d <= range) {
+        const toCop = cop.position.clone().sub(origin).normalize();
+        if (direction.dot(toCop) > 0.4) {
+          cop.takeDamage(damage, attacker, this);
+          this.createBlood(cop.position.clone().add(new THREE.Vector3(0, 1.2, 0)));
+          soundManager.playMeleeHit();
+          hitAnything = true;
+        }
+      }
+    });
+
+    // Check Vehicles
+    this.vehicles.forEach((v) => {
+      if (v.isDestroyed) return;
+      const d = v.position.distanceTo(origin);
+      if (d <= range + 1.2) {
+        v.takeDamage(damage * 0.5);
+        this.createSparks(v.position.clone().add(new THREE.Vector3(0, 0.8, 0)));
+        soundManager.playMeleeHit();
+        hitAnything = true;
+      }
+    });
+
+    if (!hitAnything) {
+      soundManager.playGunshot('punch'); // Air swing whoosh
     }
   }
 
-  // Bullet hit detection against NPCs, police, vehicles, and player
+  // Bullet Raycast Hit Detection
   handleBulletShot(origin, direction, damage, range, shooter) {
     const ray = new THREE.Ray(origin, direction.clone().normalize());
-
-    // Tracer line visual
     let hitPoint = origin.clone().addScaledVector(direction, range);
 
-    // 1. Check Buildings
+    // 1. Buildings & Obstacles
     for (let i = 0; i < this.city.colliders.length; i++) {
       const box = this.city.colliders[i];
       const target = new THREE.Vector3();
@@ -238,7 +326,7 @@ export class Game {
       }
     }
 
-    // 2. Check Vehicles
+    // 2. Vehicles
     this.vehicles.forEach((v) => {
       if (v.isDestroyed) return;
       const sphere = new THREE.Sphere(v.position.clone().add(new THREE.Vector3(0, 0.8, 0)), v.radius);
@@ -252,7 +340,7 @@ export class Game {
       }
     });
 
-    // 3. Check NPCs
+    // 3. NPCs
     this.npcManager.npcs.forEach((npc) => {
       if (npc.isDead) return;
       const sphere = new THREE.Sphere(npc.position.clone().add(new THREE.Vector3(0, 1.2, 0)), npc.radius);
@@ -266,7 +354,7 @@ export class Game {
       }
     });
 
-    // 4. Check Police Officers
+    // 4. Police Officers
     this.policeSystem.policeOfficers.forEach((cop) => {
       if (cop.isDead) return;
       const sphere = new THREE.Sphere(cop.position.clone().add(new THREE.Vector3(0, 1.2, 0)), cop.radius);
@@ -280,7 +368,7 @@ export class Game {
       }
     });
 
-    // 5. Check Player (if shooter is cop)
+    // 5. Player (if shooter is a cop)
     if (shooter !== this.player) {
       const sphere = new THREE.Sphere(this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0)), this.player.radius);
       const target = new THREE.Vector3();
@@ -293,13 +381,12 @@ export class Game {
       }
     }
 
-    // Spawn visible bullet tracer beam
     this.createTracer(origin, hitPoint);
   }
 
   createTracer(start, end) {
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const mat = new THREE.LineBasicMaterial({ color: 0xffe600, transparent: true, opacity: 0.9 });
+    const mat = new THREE.LineBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.92 });
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
     this.tracers.push({ mesh: line, life: 0.08 });
@@ -316,14 +403,32 @@ export class Game {
 
     this.rockets.push({
       mesh: mesh,
-      velocity: direction.clone().normalize().multiplyScalar(42.0),
-      life: 2.5,
+      velocity: direction.clone().normalize().multiplyScalar(46.0),
+      life: 2.8,
+      shooter: shooter
+    });
+  }
+
+  spawnGrenade(origin, forward, shooter) {
+    const geo = new THREE.SphereGeometry(0.24, 8, 8);
+    const mat = new THREE.MeshLambertMaterial({ color: 0x2e402b }); // Olive drab
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+
+    const throwVel = forward.clone().multiplyScalar(18.0);
+    throwVel.y = 8.0; // Upward arc
+
+    this.grenades.push({
+      mesh: mesh,
+      velocity: throwVel,
+      fuse: 2.0,
       shooter: shooter
     });
   }
 
   spawnBomb(origin, shooter) {
-    const geo = new THREE.SphereGeometry(0.4, 8, 8);
+    const geo = new THREE.SphereGeometry(0.45, 8, 8);
     const mat = new THREE.MeshLambertMaterial({ color: 0x111111 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(origin);
@@ -331,30 +436,29 @@ export class Game {
 
     this.bombs.push({
       mesh: mesh,
-      velocity: new THREE.Vector3(0, -18.0, 0),
+      velocity: new THREE.Vector3(0, -22.0, 0),
       shooter: shooter
     });
   }
 
-  createExplosion(pos, radius = 12, damage = 220) {
-    soundManager.playExplosion(1.0);
-    this.screenShake = 0.6;
+  createExplosion(pos, radius = 13, damage = 260) {
+    soundManager.playExplosion(1.1);
+    this.screenShake = 0.65;
 
-    // Fireball Mesh
-    const sphereGeo = new THREE.SphereGeometry(radius * 0.4, 8, 8);
-    const sphereMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.85 });
+    const sphereGeo = new THREE.SphereGeometry(radius * 0.42, 8, 8);
+    const sphereMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.88 });
     const blastMesh = new THREE.Mesh(sphereGeo, sphereMat);
     blastMesh.position.copy(pos);
     this.scene.add(blastMesh);
 
     this.particles.push({
       mesh: blastMesh,
-      scaleSpeed: 24,
+      scaleSpeed: 26,
       fadeSpeed: 2.2,
-      opacity: 0.85
+      opacity: 0.88
     });
 
-    // Damage all nearby entities
+    // Damage all entities in blast radius
     this.vehicles.forEach((v) => {
       if (v.position.distanceTo(pos) < radius) {
         v.takeDamage(damage);
@@ -380,14 +484,14 @@ export class Game {
 
   createSparks(pos) {
     for (let i = 0; i < 4; i++) {
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0xffcc00 }));
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0xffd700 }));
       dot.position.copy(pos);
       this.scene.add(dot);
       this.particles.push({
         mesh: dot,
         vel: new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 6, (Math.random() - 0.5) * 6),
         gravity: -18,
-        fadeSpeed: 3.5,
+        fadeSpeed: 3.6,
         opacity: 1.0
       });
     }
@@ -395,14 +499,14 @@ export class Game {
 
   createBlood(pos) {
     for (let i = 0; i < 4; i++) {
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xaa1111 }));
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xb71c1c }));
       dot.position.copy(pos);
       this.scene.add(dot);
       this.particles.push({
         mesh: dot,
         vel: new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4),
         gravity: -16,
-        fadeSpeed: 2.8,
+        fadeSpeed: 3.0,
         opacity: 1.0
       });
     }
@@ -411,10 +515,16 @@ export class Game {
   animate() {
     requestAnimationFrame(() => this.animate());
 
-    const dt = Math.min(this.clock.getDelta(), 0.08); // Prevent large delta spikes on background tabs
-
-    // Update Player & Controls
+    const dt = Math.min(this.clock.getDelta(), 0.08);
     const input = this.controls.input;
+
+    // Drifting clouds in the sky
+    if (this.clouds) {
+      this.clouds.children.forEach((c) => {
+        c.position.x += dt * 3.5;
+        if (c.position.x > 500) c.position.x = -500;
+      });
+    }
 
     // Player Shooting
     if (input.shoot) {
@@ -424,7 +534,7 @@ export class Game {
     this.player.update(dt, input, this.cameraYaw);
 
     // Update Vehicles
-    this.vehicles.forEach((v) => v.update(dt, input));
+    this.vehicles.forEach((v) => v.update(dt, input, this));
 
     // Update Airplanes
     this.airplanes.forEach((p) => p.update(dt, input, this));
@@ -432,7 +542,7 @@ export class Game {
     // Update NPCs & Pickups
     this.npcManager.update(dt, this.player, this);
 
-    // Update Police
+    // Update Police System
     this.policeSystem.update(dt, this.player, this);
 
     // Update Rockets
@@ -441,21 +551,42 @@ export class Game {
       r.mesh.position.addScaledVector(r.velocity, dt);
       r.life -= dt;
 
-      // Check impact with buildings or ground
       const col = this.city.checkCollision(r.mesh.position, 0.8);
       if (col || r.mesh.position.y <= 0.2 || r.life <= 0) {
-        this.createExplosion(r.mesh.position, 12, 260);
+        this.createExplosion(r.mesh.position, 14, 300);
         this.scene.remove(r.mesh);
         this.rockets.splice(i, 1);
       }
     }
 
-    // Update Bombs
+    // Update Grenades
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.velocity.y -= 19.6 * dt; // Gravity
+      g.mesh.position.addScaledVector(g.velocity, dt);
+      g.fuse -= dt;
+
+      // Bounce off ground
+      if (g.mesh.position.y <= 0.25) {
+        g.mesh.position.y = 0.25;
+        g.velocity.y = -g.velocity.y * 0.45;
+        g.velocity.x *= 0.7;
+        g.velocity.z *= 0.7;
+      }
+
+      if (g.fuse <= 0) {
+        this.createExplosion(g.mesh.position, 13, 280);
+        this.scene.remove(g.mesh);
+        this.grenades.splice(i, 1);
+      }
+    }
+
+    // Update Airplane Bombs
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
       b.mesh.position.addScaledVector(b.velocity, dt);
       if (b.mesh.position.y <= 0.2) {
-        this.createExplosion(b.mesh.position, 18, 350);
+        this.createExplosion(b.mesh.position, 20, 380);
         this.scene.remove(b.mesh);
         this.bombs.splice(i, 1);
       }
@@ -491,13 +622,8 @@ export class Game {
       }
     }
 
-    // Update Camera
     this.updateCamera(dt);
-
-    // Update Mobile HUD
     this.controls.updateHUD(this.player);
-
-    // Render Scene
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -507,19 +633,29 @@ export class Game {
 
     if (this.player.state === 'in_car' && this.player.currentVehicle) {
       focusPos.copy(this.player.currentVehicle.position);
-      targetDist = 13.0;
+      targetDist = this.cameraViewMode === 0 ? 11.5 : (this.cameraViewMode === 1 ? 16.0 : 22.0);
     } else if (this.player.state === 'in_plane' && this.player.currentVehicle) {
       focusPos.copy(this.player.currentVehicle.position);
-      targetDist = 20.0;
+      targetDist = 22.0;
+    } else {
+      targetDist = this.cameraViewMode === 0 ? 8.0 : (this.cameraViewMode === 1 ? 13.0 : 20.0);
     }
 
-    // Smooth target follow
-    this.cameraTarget.lerp(focusPos.add(new THREE.Vector3(0, 1.4, 0)), dt * 8);
+    this.cameraTarget.lerp(focusPos.add(new THREE.Vector3(0, 1.4, 0)), dt * 9);
 
-    // Spherical coords for camera offset
-    const offsetX = Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * targetDist;
-    const offsetY = Math.sin(this.cameraPitch) * targetDist;
-    const offsetZ = Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * targetDist;
+    let offsetX, offsetY, offsetZ;
+
+    if (this.cameraViewMode === 2) {
+      // Payback 2 Classic Top-Down Isometric Camera
+      offsetX = Math.sin(this.cameraYaw) * 6.0;
+      offsetY = targetDist * 1.35;
+      offsetZ = Math.cos(this.cameraYaw) * 6.0;
+    } else {
+      // Standard Third Person Action View
+      offsetX = Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * targetDist;
+      offsetY = Math.sin(this.cameraPitch) * targetDist;
+      offsetZ = Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * targetDist;
+    }
 
     this.camera.position.set(
       this.cameraTarget.x + offsetX,
@@ -527,17 +663,16 @@ export class Game {
       this.cameraTarget.z + offsetZ
     );
 
-    // Screen shake
     if (this.screenShake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.screenShake;
       this.camera.position.y += (Math.random() - 0.5) * this.screenShake;
-      this.screenShake = Math.max(0, this.screenShake - dt * 2.0);
+      this.screenShake = Math.max(0, this.screenShake - dt * 2.2);
     }
 
     this.camera.lookAt(this.cameraTarget);
 
-    // Sunlight follows player to keep shadow map focused
-    this.sunLight.position.set(this.cameraTarget.x + 100, 180, this.cameraTarget.z + 80);
+    // Keep sunlight tracking player
+    this.sunLight.position.set(this.cameraTarget.x + 130, 240, this.cameraTarget.z + 90);
     this.sunLight.target.position.copy(this.cameraTarget);
     this.sunLight.target.updateMatrixWorld();
   }

@@ -11,134 +11,136 @@ export class Player {
     this.health = 100;
     this.maxArmor = 100;
     this.armor = 100;
-    this.cash = 350;
+    this.cash = 500;
     this.wantedLevel = 0; // 0 to 5 stars
     this.wantedDecayTimer = 0;
 
-    // Movement & Physics
-    this.position = new THREE.Vector3(0, 0, 4);
+    // Locomotion & Physics
+    this.position = new THREE.Vector3(0, 0, 0); // Open center road
     this.velocity = new THREE.Vector3();
     this.rotation = 0; // Yaw in radians
     this.speed = 0;
-    this.walkSpeed = 5.0;
-    this.runSpeed = 8.5;
+    this.walkSpeed = 5.2;
+    this.runSpeed = 9.2;
     this.isSprinting = false;
-    this.radius = 0.5;
+    this.radius = 0.55;
 
     // State
     this.state = 'on_foot'; // 'on_foot', 'in_car', 'in_plane', 'dead'
     this.currentVehicle = null;
     this.isDead = false;
 
-    // Weapons
+    // Expanded 10-Weapon Arsenal
     this.weapons = [
-      { id: 'fists', name: 'Fists', ammo: Infinity, maxAmmo: Infinity, damage: 25, fireRate: 0.4, range: 2.5, spread: 0 },
-      { id: 'pistol', name: 'Pistol', ammo: 96, maxAmmo: 120, damage: 35, fireRate: 0.28, range: 45, spread: 0.04 },
-      { id: 'shotgun', name: 'Shotgun', ammo: 32, maxAmmo: 48, damage: 18, fireRate: 0.75, range: 25, spread: 0.16, pellets: 6 },
-      { id: 'rifle', name: 'Assault Rifle', ammo: 180, maxAmmo: 240, damage: 24, fireRate: 0.11, range: 55, spread: 0.05 },
-      { id: 'rpg', name: 'RPG-7', ammo: 8, maxAmmo: 12, damage: 260, fireRate: 1.2, range: 70, spread: 0.02, isRocket: true }
+      { id: 'fists', name: 'Fists', ammo: Infinity, maxAmmo: Infinity, damage: 25, fireRate: 0.35, range: 2.8, spread: 0, isMelee: true },
+      { id: 'bat', name: 'Baseball Bat', ammo: Infinity, maxAmmo: Infinity, damage: 55, fireRate: 0.55, range: 3.4, spread: 0, isMelee: true },
+      { id: 'pistol', name: '9mm Pistol', ammo: 96, maxAmmo: 150, damage: 36, fireRate: 0.28, range: 50, spread: 0.03 },
+      { id: 'dual_smg', name: 'Dual SMG', ammo: 180, maxAmmo: 300, damage: 18, fireRate: 0.08, range: 45, spread: 0.09, dual: true },
+      { id: 'shotgun', name: 'Combat Shotgun', ammo: 36, maxAmmo: 60, damage: 16, fireRate: 0.75, range: 28, spread: 0.16, pellets: 8 },
+      { id: 'rifle', name: 'M4A1 Carbine', ammo: 210, maxAmmo: 360, damage: 28, fireRate: 0.11, range: 65, spread: 0.04 },
+      { id: 'sniper', name: 'Heavy Sniper', ammo: 20, maxAmmo: 40, damage: 160, fireRate: 1.35, range: 120, spread: 0.01 },
+      { id: 'minigun', name: 'Rotary Minigun', ammo: 400, maxAmmo: 600, damage: 22, fireRate: 0.065, range: 75, spread: 0.08 },
+      { id: 'rpg', name: 'RPG-7 Launcher', ammo: 8, maxAmmo: 15, damage: 320, fireRate: 1.5, range: 85, spread: 0.02, isRocket: true },
+      { id: 'grenade', name: 'Frag Grenade', ammo: 10, maxAmmo: 20, damage: 280, fireRate: 1.1, range: 35, spread: 0.04, isGrenade: true }
     ];
-    this.weaponIndex = 1; // Default to pistol
+    this.weaponIndex = 2; // Default to 9mm pistol
     this.lastShotTime = 0;
 
-    // Animation variables
+    // Animations & Recoil
     this.walkCycle = 0;
     this.recoil = 0;
+    this.footstepTimer = 0;
 
-    // Mesh
+    // Visual Mesh
     this.mesh = this.createCharacterMesh();
     this.scene.add(this.mesh);
 
-    // Muzzle flash light
-    this.muzzleLight = new THREE.PointLight(0xffaa22, 0, 12);
+    // Muzzle flash dynamic light
+    this.muzzleLight = new THREE.PointLight(0xffaa22, 0, 14);
     this.scene.add(this.muzzleLight);
   }
 
   createCharacterMesh() {
     const group = new THREE.Group();
 
-    // Palette
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xe0a880 });
-    const jacketMat = new THREE.MeshLambertMaterial({ color: 0x1f2421 }); // Dark action jacket
-    const shirtMat = new THREE.MeshLambertMaterial({ color: 0xcc292b });  // Red crewneck
-    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x274060 });  // Dark blue jeans
+    // Palette: Action hero outfit
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xdeb887 });
+    const jacketMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 }); // Kevlar action jacket
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0xd92027 });  // Crimson inner shirt
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x2b3e50 });  // Tactical blue cargo
     const bootsMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
-    const hairMat = new THREE.MeshLambertMaterial({ color: 0x221100 });
+    const hairMat = new THREE.MeshLambertMaterial({ color: 0x2c1d11 });
 
     // Torso
-    const torsoGeo = new THREE.BoxGeometry(0.65, 0.75, 0.35);
+    const torsoGeo = new THREE.BoxGeometry(0.68, 0.78, 0.36);
     this.torso = new THREE.Mesh(torsoGeo, jacketMat);
     this.torso.position.y = 1.25;
     this.torso.castShadow = true;
     group.add(this.torso);
 
-    // Inner Shirt trim
-    const shirtGeo = new THREE.BoxGeometry(0.3, 0.4, 0.36);
-    const shirt = new THREE.Mesh(shirtGeo, shirtMat);
+    // Shirt trim
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.37), shirtMat);
     shirt.position.set(0, 1.35, 0.01);
     group.add(shirt);
 
     // Head
-    const headGeo = new THREE.BoxGeometry(0.38, 0.42, 0.38);
-    this.head = new THREE.Mesh(headGeo, skinMat);
-    this.head.position.y = 1.85;
+    this.head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), skinMat);
+    this.head.position.y = 1.88;
     this.head.castShadow = true;
     group.add(this.head);
 
     // Hair
-    const hairGeo = new THREE.BoxGeometry(0.42, 0.18, 0.42);
-    const hair = new THREE.Mesh(hairGeo, hairMat);
-    hair.position.set(0, 2.05, -0.02);
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), hairMat);
+    hair.position.set(0, 2.08, -0.02);
     group.add(hair);
 
-    // Limbs
-    const legGeo = new THREE.BoxGeometry(0.24, 0.75, 0.24);
-    legGeo.translate(0, -0.375, 0); // Pivot at hip
+    // Legs
+    const legGeo = new THREE.BoxGeometry(0.24, 0.78, 0.24);
+    legGeo.translate(0, -0.39, 0);
 
     this.leftLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.leftLeg.position.set(-0.18, 0.85, 0);
+    this.leftLeg.position.set(-0.18, 0.86, 0);
     this.leftLeg.castShadow = true;
     group.add(this.leftLeg);
 
     this.rightLeg = new THREE.Mesh(legGeo, pantsMat);
-    this.rightLeg.position.set(0.18, 0.85, 0);
+    this.rightLeg.position.set(0.18, 0.86, 0);
     this.rightLeg.castShadow = true;
     group.add(this.rightLeg);
 
-    const armGeo = new THREE.BoxGeometry(0.2, 0.65, 0.2);
-    armGeo.translate(0, -0.325, 0); // Pivot at shoulder
+    // Arms
+    const armGeo = new THREE.BoxGeometry(0.2, 0.68, 0.2);
+    armGeo.translate(0, -0.34, 0);
 
     this.leftArm = new THREE.Mesh(armGeo, jacketMat);
-    this.leftArm.position.set(-0.42, 1.55, 0);
+    this.leftArm.position.set(-0.44, 1.58, 0);
     this.leftArm.castShadow = true;
     group.add(this.leftArm);
 
     this.rightArm = new THREE.Mesh(armGeo, jacketMat);
-    this.rightArm.position.set(0.42, 1.55, 0);
+    this.rightArm.position.set(0.44, 1.58, 0);
     this.rightArm.castShadow = true;
     group.add(this.rightArm);
 
-    // Weapon Gun Mesh attached to right hand
+    // Gun Model attached to right hand
     this.gunMesh = this.createGunMesh();
     this.rightArm.add(this.gunMesh);
-    this.gunMesh.position.set(0, -0.65, 0.25);
+    this.gunMesh.position.set(0, -0.68, 0.25);
 
     return group;
   }
 
   createGunMesh() {
     const gunGroup = new THREE.Group();
-    const gunMat = new THREE.MeshLambertMaterial({ color: 0x15181c });
+    const gunMat = new THREE.MeshLambertMaterial({ color: 0x181a1b });
 
-    // Barrel
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.4), gunMat);
-    barrel.position.set(0, 0, 0.15);
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.42), gunMat);
+    barrel.position.set(0, 0, 0.16);
     gunGroup.add(barrel);
 
-    // Handle
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), gunMat);
     handle.position.set(0, -0.1, 0);
-    handle.rotation.x = 0.2;
+    handle.rotation.x = 0.22;
     gunGroup.add(handle);
 
     return gunGroup;
@@ -147,17 +149,16 @@ export class Player {
   update(dt, input, cameraYaw) {
     if (this.isDead) return;
 
-    // Decay wanted stars if not being pursued directly
+    // Decay wanted stars if evading police
     if (this.wantedLevel > 0) {
       this.wantedDecayTimer += dt;
-      if (this.wantedDecayTimer > 20.0) {
+      if (this.wantedDecayTimer > 25.0) {
         this.wantedLevel = Math.max(0, this.wantedLevel - 1);
         this.wantedDecayTimer = 0;
       }
     }
 
     if (this.state === 'in_car' || this.state === 'in_plane') {
-      // Position is pinned to vehicle
       if (this.currentVehicle) {
         this.position.copy(this.currentVehicle.position);
         this.mesh.visible = false;
@@ -167,16 +168,15 @@ export class Player {
 
     this.mesh.visible = true;
 
-    // On-Foot Movement Handling
+    // On-Foot Locomotion
     const moveX = input.moveX || 0;
     const moveZ = input.moveZ || 0;
-    const isMoving = Math.abs(moveX) > 0.05 || Math.abs(moveZ) > 0.05;
+    const isMoving = Math.hypot(moveX, moveZ) > 0.05;
 
     this.isSprinting = input.sprint || false;
     const targetSpeed = this.isSprinting ? this.runSpeed : this.walkSpeed;
 
     if (isMoving) {
-      // Calculate movement vector relative to camera angle
       const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
 
@@ -188,63 +188,61 @@ export class Player {
       this.velocity.x = dir.x * targetSpeed;
       this.velocity.z = dir.z * targetSpeed;
 
-      // Smooth rotate towards movement direction unless aiming
       if (!input.isAiming) {
         const targetRot = Math.atan2(dir.x, dir.z);
-        // Shortest angle lerp
         let diff = targetRot - this.rotation;
         while (diff < -Math.PI) diff += Math.PI * 2;
         while (diff > Math.PI) diff -= Math.PI * 2;
         this.rotation += diff * Math.min(1, dt * 14);
       }
 
-      // Animate walk cycle
-      this.walkCycle += dt * (this.isSprinting ? 18 : 12);
-      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.7;
-      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.7;
+      // Animate walk/run cycle
+      const cycleSpeed = this.isSprinting ? 18 : 12;
+      this.walkCycle += dt * cycleSpeed;
+      this.leftLeg.rotation.x = Math.sin(this.walkCycle) * 0.72;
+      this.rightLeg.rotation.x = -Math.sin(this.walkCycle) * 0.72;
       this.leftArm.rotation.x = -Math.sin(this.walkCycle) * 0.6;
       this.rightArm.rotation.x = Math.sin(this.walkCycle) * 0.6;
+
+      // Realistic Footstep Sound on foot plant
+      soundManager.playFootstep(this.isSprinting);
     } else {
       this.velocity.x = 0;
       this.velocity.z = 0;
 
-      // Idle pose
       this.leftLeg.rotation.x *= 0.8;
       this.rightLeg.rotation.x *= 0.8;
       this.leftArm.rotation.x *= 0.8;
-      this.rightArm.rotation.x = -0.4; // Ready weapon pose
+      this.rightArm.rotation.x = -0.38;
     }
 
-    // Aim override (e.g. touch aim or mouse)
     if (input.aimAngle !== undefined && input.isAiming) {
       this.rotation = input.aimAngle;
     }
 
-    // Weapon Aiming pose
-    this.rightArm.rotation.x = -Math.PI / 2 + (this.recoil * 0.3);
+    // Aim / recoil pose
+    this.rightArm.rotation.x = -Math.PI / 2 + (this.recoil * 0.35);
 
-    // Apply movement with collision check
-    const nextPos = this.position.clone().addScaledVector(this.velocity, dt);
-    
-    // Check X axis collision
-    const colX = this.city.checkCollision(new THREE.Vector3(nextPos.x, this.position.y, this.position.z), this.radius);
+    // Collision detection against buildings and world obstacles
+    const nextX = this.position.x + this.velocity.x * dt;
+    const colX = this.city.checkCollision(new THREE.Vector3(nextX, 0, this.position.z), this.radius);
     if (!colX) {
-      this.position.x = nextPos.x;
-    }
-    // Check Z axis collision
-    const colZ = this.city.checkCollision(new THREE.Vector3(this.position.x, this.position.y, nextPos.z), this.radius);
-    if (!colZ) {
-      this.position.z = nextPos.z;
+      this.position.x = nextX;
     }
 
-    // Keep grounded
+    const nextZ = this.position.z + this.velocity.z * dt;
+    const colZ = this.city.checkCollision(new THREE.Vector3(this.position.x, 0, nextZ), this.radius);
+    if (!colZ) {
+      this.position.z = nextZ;
+    }
+
     this.position.y = 0;
 
     // Update Mesh transform
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.rotation;
 
-    // Recoil recovery
+    // Smooth recoil and muzzle flash decay
     this.recoil = Math.max(0, this.recoil - dt * 6);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 35);
   }
@@ -255,7 +253,7 @@ export class Player {
     } else {
       this.weaponIndex = (this.weaponIndex + 1) % this.weapons.length;
     }
-    soundManager.playGunshot('punch'); // quick weapon switch sound
+    soundManager.playGunshot('punch');
     return this.weapons[this.weaponIndex];
   }
 
@@ -270,7 +268,7 @@ export class Player {
 
     if (now - this.lastShotTime < weapon.fireRate) return null;
     if (weapon.ammo <= 0 && weapon.ammo !== Infinity) {
-      soundManager.playHit(); // dry fire click
+      soundManager.playHit(); // empty magazine click
       return null;
     }
 
@@ -281,20 +279,26 @@ export class Player {
     // Sound effect
     soundManager.playGunshot(weapon.id);
 
-    // Firing origin (gun barrel in world coords)
+    // Muzzle origin
     const forward = new THREE.Vector3(Math.sin(this.rotation), 0, Math.cos(this.rotation));
-    const origin = this.position.clone().add(new THREE.Vector3(0, 1.4, 0)).addScaledVector(forward, 0.8);
+    const origin = this.position.clone().add(new THREE.Vector3(0, 1.4, 0)).addScaledVector(forward, 0.85);
 
-    // Muzzle Flash Light
-    this.muzzleLight.position.copy(origin);
-    this.muzzleLight.intensity = 2.5;
+    // Flash light (for firearms only)
+    if (!weapon.isMelee) {
+      this.muzzleLight.position.copy(origin);
+      this.muzzleLight.intensity = 2.8;
+    }
 
-    // Create Projectile or Bullet Tracers
+    // Launch Projectiles / Raycasts
     if (weapon.isRocket) {
-      // Spawn Rocket Projectile
       worldGame.spawnRocket(origin, forward, this);
+    } else if (weapon.isGrenade) {
+      worldGame.spawnGrenade(origin, forward, this);
+    } else if (weapon.isMelee) {
+      // Melee Punch / Bat swing check
+      worldGame.handleMeleeHit(origin, forward, weapon.damage, weapon.range, this);
     } else {
-      // Instant Raycast / Bullet Trace
+      // Instant Raycast Bullet
       const pellets = weapon.pellets || 1;
       for (let p = 0; p < pellets; p++) {
         const spreadAngle = (Math.random() - 0.5) * weapon.spread;
@@ -303,8 +307,10 @@ export class Player {
       }
     }
 
-    // Firing gun alerts nearby police and civilians!
-    worldGame.triggerGunfireAlert(this.position);
+    // Gunfire scares nearby pedestrians (Fists DO NOT alert anyone)
+    if (!weapon.isMelee) {
+      worldGame.triggerGunfirePanic(this.position);
+    }
 
     return weapon;
   }
@@ -314,7 +320,6 @@ export class Player {
 
     soundManager.playHit();
 
-    // Armor absorbs 70% of damage first
     if (this.armor > 0) {
       const armorDmg = Math.min(this.armor, amount * 0.7);
       this.armor -= armorDmg;
@@ -333,7 +338,6 @@ export class Player {
     this.isDead = true;
     this.health = 0;
     soundManager.playExplosion(0.8);
-    // Knockdown angle
     this.mesh.rotation.x = Math.PI / 2;
     this.mesh.position.y = 0.3;
   }
@@ -344,7 +348,7 @@ export class Player {
     this.isDead = false;
     this.wantedLevel = 0;
     this.mesh.rotation.x = 0;
-    this.position.set(0, 0, 4);
+    this.position.set(0, 0, 0);
     this.mesh.position.copy(this.position);
     this.state = 'on_foot';
     this.currentVehicle = null;
