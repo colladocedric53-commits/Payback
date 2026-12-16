@@ -58,6 +58,7 @@ export class MobileControls {
           font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
           color: #ffffff;
           overflow: hidden;
+          z-index: 100;
         }
 
         /* Top Bar: Health, Armor, Cash, Stars, Minimap */
@@ -754,6 +755,7 @@ export class MobileControls {
   }
 
   renderMinimap(player) {
+    if (!this.radarCtx || !this.radarCanvas) return;
     const ctx = this.radarCtx;
     const w = this.radarCanvas.width;
     const h = this.radarCanvas.height;

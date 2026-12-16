@@ -16,7 +16,7 @@ export class Player {
     this.wantedDecayTimer = 0;
 
     // Movement & Physics
-    this.position = new THREE.Vector3(0, 1.2, 0);
+    this.position = new THREE.Vector3(0, 0, 4);
     this.velocity = new THREE.Vector3();
     this.rotation = 0; // Yaw in radians
     this.speed = 0;
@@ -344,7 +344,7 @@ export class Player {
     this.isDead = false;
     this.wantedLevel = 0;
     this.mesh.rotation.x = 0;
-    this.position.set(0, 0, 0);
+    this.position.set(0, 0, 4);
     this.mesh.position.copy(this.position);
     this.state = 'on_foot';
     this.currentVehicle = null;
