@@ -1,15 +1,25 @@
 import { Game } from './Game.js';
 
-function initGame() {
+async function initGame() {
   if (window.game) return;
   console.log('Initializing Payback 2...');
+
+  const statusEl = document.querySelector('.loading-status');
+  const setStatus = (msg) => {
+    if (statusEl) statusEl.textContent = msg;
+  };
 
   try {
     const game = new Game();
     window.game = game;
+
+    await game.init((loaded, total) => {
+      const pct = Math.round((loaded / Math.max(1, total)) * 100);
+      setStatus(`Loading 3D City & Vehicles... ${pct}% (${loaded}/${total})`);
+    });
+
     console.log('Payback 2 running!');
 
-    // Remove loading overlay if present
     const loader = document.getElementById('loading-overlay');
     if (loader) {
       loader.style.opacity = '0';
@@ -35,6 +45,5 @@ function initGame() {
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initGame);
 } else {
-  // If script executes after DOM is already ready
   initGame();
 }
